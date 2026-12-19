@@ -16,7 +16,8 @@
     "test": "node --test tests/*.test.mjs",
     "test:issue-1": "node --env-file-if-exists=.env.local --test test/issue-1.test.mjs",
     "test:issue-5": "node --env-file-if-exists=.env.local --test test/issue-5.test.mjs",
-    "test:issue-10": "node --env-file-if-exists=.env.local --test test/issue-10.test.mjs"
+    "test:issue-10": "node --env-file-if-exists=.env.local --test test/issue-10.test.mjs",
+    "test:issue-14": "node --env-file-if-exists=.env.local --test test/issue-14.test.mjs"
   },
   "dependencies": {
     "@blobatar/react": "^2.7.0",
