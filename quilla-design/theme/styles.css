@@ -555,35 +555,6 @@ body {
     }
 }
 
-/* SettingsModal: pantalla completa en móvil; desde `md`, panel centrado con la barra lateral. */
-@utility mott-settings-panel {
-    @apply h-dvh w-full max-w-none overflow-hidden rounded-none p-block pb-[calc(var(--spacing-block)+env(safe-area-inset-bottom))] [contain:paint];
-    @apply md:h-[min(760px,92dvh)] md:w-[min(760px,92vw)] md:max-w-[92vw] md:rounded-xl md:p-0;
-}
-
-/* AuthModal: pantalla completa en móvil (con scroll si no cabe); desde `md`, panel centrado de 800px. */
-@utility mott-auth-panel {
-    @apply h-dvh w-full max-w-none overflow-y-auto rounded-none px-card pt-page pb-[calc(var(--spacing-page)+env(safe-area-inset-bottom))];
-    @apply md:h-auto md:max-h-[92dvh] md:w-[min(800px,92vw)] md:max-w-[92vw] md:rounded-xl md:pb-page;
-}
-
-/* Las secciones: pestañas en fila en móvil, barra lateral desde `md`; con muchas, hace scroll. */
-@utility mott-settings-nav {
-    @apply shrink-0 overflow-x-auto overflow-y-hidden rounded-full bg-surface-low;
-    @apply md:w-56 md:overflow-x-hidden md:overflow-y-auto md:rounded-lg;
-}
-
-/* `flex-[1_0_auto]`: con pocas secciones se reparten el ancho; con muchas conservan el suyo y la fila hace scroll. */
-@utility mott-settings-tab {
-    @apply mott-state-layer mott-trim flex min-w-0 flex-[1_0_auto] cursor-pointer items-center justify-center gap-3 rounded-full border-0 bg-transparent px-4 py-3 text-left type-label-lg text-text-muted;
-    @apply transition-[color] duration-[var(--duration-morph)] ease-emphasized;
-    @apply md:w-full md:flex-none md:justify-start md:rounded-xl;
-
-    &[aria-selected='true'] {
-        color: var(--color-on-secondary-soft);
-    }
-}
-
 /* Ítem del Navbar. El fondo va en --mott-morph-bg: lo pinta el ::before de `mott-morph`, que es lo que escala el morph. */
 @utility mott-nav-item {
     @apply mott-state-layer mott-morph mott-trim inline-flex h-(--control-size-md) cursor-pointer items-center justify-center gap-2 border-0 p-0 type-label-lg text-text-muted;
@@ -616,7 +587,7 @@ body {
     @apply transition-[color] duration-[var(--duration-instant)];
 }
 
-/* Enlace de texto de AuthModal ("Regístrate", "Reenviar", "¿Olvidaste tu contraseña?"). */
+/* Enlace de texto. */
 @utility mott-text-link {
     cursor: pointer;
     border: 0;

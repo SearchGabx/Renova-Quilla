@@ -2,7 +2,6 @@
 import { useRef, useState } from 'react';
 import Button from '@quilla-design/ui/Button';
 import Icon from '@quilla-design/ui/Icon';
-import GoogleIcon from '@quilla-design/ui/GoogleIcon';
 import Text, { TYPESCALE_ROLES } from '@quilla-design/ui/Text';
 import Input from '@quilla-design/ui/Input';
 import Select from '@quilla-design/ui/Select';
@@ -189,27 +188,6 @@ import Icon from '@quilla-design/ui/Icon';
 <Icon name="settings" size="xl" filled={false} weight={200} />
 <Icon name="check_circle" size="xl" className="text-success" />
 <Icon name="error" size="xl" className="text-danger" />`,
-    },
-    {
-        title: 'GoogleIcon',
-        body: 'El logo de Google con sus colores de marca, para "Continuar con Google".',
-        Preview: () => (
-            <Row>
-                <GoogleIcon />
-                <Button>
-                    <GoogleIcon />
-                    Continuar con Google
-                </Button>
-            </Row>
-        ),
-        code: `
-import GoogleIcon from '@quilla-design/ui/GoogleIcon';
-
-<GoogleIcon />
-<Button>
-    <GoogleIcon />
-    Continuar con Google
-</Button>`,
     },
 ];
 
@@ -904,7 +882,7 @@ export const COMPONENTS = {
 
     icon: {
         summary: <>Un ícono de Material Symbols por su nombre. Toma el color del texto.</>,
-        files: ['quilla-design/ui/Icon.js', 'quilla-design/ui/GoogleIcon.js'],
+        files: ['quilla-design/ui/Icon.js'],
         examples: ICON_EXAMPLES,
         props: [
             ['name', 'string', null, 'Nombre del símbolo (home, search, settings…).'],
@@ -1051,8 +1029,7 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'sw
         summary: (
             <>
                 Tarjeta de perfil de solo lectura dibujada en canvas. Ocupa todo su contenedor, así que el padre
-                necesita ancho y alto. Se repinta al cambiar de tema o de modo. La usa <C>SettingsModal</C> en la
-                sección Cuenta.
+                necesita ancho y alto. Se repinta al cambiar de tema o de modo.
             </>
         ),
         files: ['quilla-design/ui/ProfileGradient.js', 'quilla-design/services/useProfileGradient.jsx'],

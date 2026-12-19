@@ -45,10 +45,8 @@ export const DOC_GROUPS = [
             { slug: 'fullscreen-modal', title: 'FullscreenModal' },
             { slug: 'theme-modal', title: 'ThemeModal' },
             { slug: 'options-modal', title: 'OptionsModal' },
-            { slug: 'settings-modal', title: 'SettingsModal' },
             { slug: 'logout-modal', title: 'LogoutModal' },
             { slug: 'onboarding-modal', title: 'OnboardingModal' },
-            { slug: 'auth-modal', title: 'AuthModal' },
         ],
     },
     {

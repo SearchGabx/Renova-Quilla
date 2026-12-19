@@ -2,8 +2,10 @@
 import { C, SimpleTable } from '@/app/docs/_components/blocks';
 
 const TREE = `
-app/            rutas (page.js, layout.js); aquí solo va routing
-  layout.js     layout raíz: fuente y providers
+app/            rutas de Next.js
+  (portal)/     páginas y formularios de Renova
+  api/v1/       Route Handlers
+  layout.tsx    layout raíz, fuente y providers
   providers.js  providers globales: agrega aquí los tuyos
   globals.css   tokens de diseño
   docs/         esta documentación (solo en desarrollo)
@@ -11,7 +13,8 @@ app/            rutas (page.js, layout.js); aquí solo va routing
 components/     tus componentes          → @/components/...
 hooks/          tus hooks                → @/hooks/...
 lib/            tu código suelto (API, constantes, formateadores) → @/lib/...
-quilla-design/contexts/       providers globales (tema, toasts, sesión y los tuyos) → @quilla-design/contexts/...
+lib/server/     sesión, PostgreSQL y lógica de negocio
+quilla-design/contexts/       tema y notificaciones → @quilla-design/contexts/...
 
 quilla-design/           el sistema de diseño     → @quilla-design/...
 public/         imágenes, íconos, favicon

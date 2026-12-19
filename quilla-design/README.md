@@ -10,19 +10,18 @@ import { cn } from '@quilla-design/utils/cn';
 ```
 
 ```
-ui/          Button, Icon, GoogleIcon, Avatar, Text, Input, Select, ChipSelect, ComposerField, Loading, DragScroll, ProfileGradient, SwatchGrid, ModeButtons, PasswordField, FormError, Toast
+ui/          Button, Icon, Avatar, Text, Input, Select, ChipSelect, ComposerField, Loading, DragScroll, ProfileGradient, SwatchGrid, ModeButtons, PasswordField, FormError, Toast
 layout/      Navbar, PrettyBackground
-modals/      Modal (base), FullscreenModal, ThemeModal, OptionsModal, SettingsModal, LogoutModal, OnboardingModal
-  auth/      AuthModal
+modals/      Modal (base), FullscreenModal, ThemeModal, OptionsModal, LogoutModal, OnboardingModal
 services/    la lógica (hooks) de los componentes y de las modales grandes
 theme/       paleta M3, roles de color, estilos y script de inicio del tema
-contexts/    proveedores de tema, notificaciones y sesión
+contexts/    proveedores de tema, notificaciones
 animations/  movimiento, animaciones de modales, velo (scrim), cortina, LoadingFlash
 gestures/    cerrar las modales arrastrando (prop `swipeToClose`) y su motor de arrastre
 hooks/       useAsyncAction, useModalLayer
-utils/       cn, maskEmail, fetcher, scrollLock
+utils/       cn, maskEmail, scrollLock
 ```
 
 Ejecuta `npm run dev` y abre http://localhost:3000/docs para ver los ejemplos interactivos.
 
-Los flujos de cuenta requieren un backend Laravel con Sanctum y Fortify. Para conectarlo, configura `NEXT_PUBLIC_API_URL` con su URL, `NEXT_PUBLIC_ROOT_PATH` con la ruta tras cerrar sesión, `NEXT_PUBLIC_REDIRECT_PATH` con la ruta tras iniciar sesión y `NEXT_PUBLIC_GOOGLE_AUTH_URL` con la URL de inicio de OAuth de Google en el backend.
+La aplicación gestiona el acceso en /login y /register con la API de Next.js.
