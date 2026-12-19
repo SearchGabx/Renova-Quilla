@@ -59,3 +59,17 @@ npm run dev -- --hostname 127.0.0.1 --port 3147
 ```
 
 En otra terminal, ejecuta `npm run test:issue-5`. El script lee `DEMO_PASSWORD` de `.env.local` para iniciar sesión como administrador. Verifica que una sola entrada de `AuditLog` acompaña cada transición y que la nota no incluye datos personales del entregable.
+
+## Verificación del issue #10
+
+Reutiliza la misma base preparada (con `db:seed`). La migración `005` añade `subtotal_cop` y `sha256_hash` a `invoice_xml` sin alterar las anteriores. La prueba crea una organización, le otorga la credencial, despliega un proyecto de dos hitos y ejercita:
+
+- **Soportes**: filtro de PII y de rostros antes de calcular `SHA-256(contenido + nonce)`, cifrado en reposo, descarga con URL firmada temporal (los enlaces caducan a los 10 minutos) y versionado de correcciones sin pisar el hash previo.
+- **XML**: NIT, ítems, subtotal, total, campaña e hito; rechazo de `DOCTYPE`/entidades externas, tamaños indebidos y subtotales inconsistentes; revisión con `AuditLog` y acceso cruzado bloqueado.
+
+```bash
+npm run db:seed
+npm run dev -- --hostname 127.0.0.1 --port 3147
+```
+
+En otra terminal, ejecuta `npm run test:issue-10`. La prueba también consulta PostgreSQL directamente para comprobar que `encrypted_file` no contiene el texto original y que cada corrección conserva su hash.
