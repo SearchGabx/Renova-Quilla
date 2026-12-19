@@ -23,7 +23,7 @@ El alcance termina en Testnet. Mainnet, el cambio bancario real, el KYC automati
 | Organización | `/dashboard/org/profile`, `/dashboard/org/academy` | Ver el estado del RUT y de la Credencial RENOVA, vincular la wallet y enviar los tres entregables. |
 | Organización | `/dashboard/org/projects`, `/dashboard/org/projects/[campaignId]` | Crear una campaña con credencial activa y gestionar sus hitos, evidencias, XML y disputas. |
 | Donante | `/dashboard/donor/donate/[campaignId]` | Elegir monto y canal. En Testnet, vincular la wallet, firmar con Varial y confirmar el aporte. |
-| Donante | `/dashboard/donor/donations`, `/dashboard/donor/donations/[receiptId]`, `/dashboard/donor/impact` | Consultar sus aportes, abrir el comprobante y seguir los proyectos publicados cuyos aportes llegaron al escrow. |
+| Donante | `/dashboard/donor/donations`, `/dashboard/donor/donations/[receiptId]`, `/dashboard/donor/impact` | Consultar el historial, imprimir el comprobante, copiar hashes, abrir el certificado cuando está validado y seguir los hitos de sus proyectos apoyados. |
 | Fundación | `/dashboard/admin/organizations`, `/dashboard/admin/milestones` | Revisar cursos y credenciales, consultar evidencias, revisar XML y aprobar, liberar o rechazar hitos. |
 | Fundación | `/dashboard/admin/treasury`, `/dashboard/admin/audit` | Filtrar aportes por canal y estado, efectuar traslados, consultar liquidez, cancelar campañas y abrir la auditoría y el informe privado. |
 
@@ -60,8 +60,8 @@ Las rutas `/dashboard/[role]` redirigen a la primera sección del rol correspond
 - Cada aporte exige una campaña activa y un monto que quepa en la meta restante. Para ese límite se consideran todos los recibos de la campaña, incluidos los pendientes en la fundación. En Testnet se exige vincular una wallet antes de preparar el aporte.
 - El canal puente requiere `donor_legal_name` y `donor_id_doc`, que se guardan cifrados. En Testnet la recepción y el traslado tienen hashes distintos. El traslado se concilia una sola vez.
 - Solo el titular y la fundación consultan el recibo y el documento imprimible. La fundación registra la validación fiscal manual de `ViaFoundation` por API. Se guarda el resultado, la fecha y el evento de auditoría.
-- El documento imprimible muestra un comprobante o, cuando el aporte es elegible y está validado, un certificado de donación. Los documentos simulados se identifican y llevan la leyenda «Sin validez fiscal». Cuando existe un QR, abre Stellar Expert Testnet y el documento advierte que compartirlo revela wallet, monto y hora.
-- El panel de impacto del donante usa las proyecciones públicas de los proyectos que apoyó con aportes fondeados. El informe privado toma saldos, hitos, estado de XML, aportes y auditoría de una sola instantánea de PostgreSQL. Incluye hasta 40 eventos recientes y totales de conciliación. El informe público muestra cifras por proyecto.
+- La vista del recibo muestra el estado del aporte, los hashes copiables y el QR cuando corresponde. Permite imprimir el comprobante y muestra el estado de validación del certificado fiscal. El documento de la API muestra un comprobante o, cuando el aporte es elegible y está validado, un certificado de donación. Los documentos simulados llevan la leyenda «Sin validez fiscal». El QR dirige a Stellar Expert Testnet y se advierte que compartirlo revela wallet, monto y hora.
+- El panel de impacto consulta al abrirse los proyectos apoyados y sus hitos. Separa los aportes propios fondeados en escrow de los pendientes en la cuenta puente. El informe privado toma saldos, hitos, estado de XML, aportes y auditoría de una sola instantánea de PostgreSQL. Incluye hasta 40 eventos recientes y totales de conciliación. El informe público muestra cifras por proyecto.
 
 [Servicios de donaciones](../lib/server/donations.js) · [Conciliación de aportes](../lib/server/stellar/donations-reconcile.js) · [Documentos e informes](../lib/server/extras.js)
 
