@@ -1,68 +1,20 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import Icon from "@quilla-design/ui/Icon";
-import { cop } from "@/lib/navigation";
+
+// Las tarjetas viven en cards.jsx (sin dependencias de servidor); se reexportan para los imports existentes.
+export {
+  Balance,
+  CredentialBadge,
+  EmptyPanel,
+  Figures,
+  ProjectCard,
+  ProjectList,
+  TxLink,
+} from "./cards";
 
 export function validId(id) {
   if (!z.uuid().safeParse(id).success) notFound();
   return id;
-}
-
-export function Balance({ item }) {
-  return (
-    <div className="stack">
-      <progress
-        max={item.goal_cop}
-        value={item.raised}
-        aria-label="Avance de la campaña"
-      />
-      <div className="row type-body-md">
-        <strong>{cop(item.raised)} recaudados</strong>
-        <span>Meta {cop(item.goal_cop)}</span>
-      </div>
-    </div>
-  );
-}
-
-export function ProjectList({ items, base = "/projects/" }) {
-  if (!items.length)
-    return (
-      <div className="panel">
-        <p className="type-body-md text-text-muted">No hay proyectos disponibles.</p>
-      </div>
-    );
-  const symbols = {
-    Cultura: "music_note",
-    Ambiente: "eco",
-    Educación: "auto_stories",
-  };
-  return (
-    <div className="cards">
-      {items.map((item) => (
-        <Link key={item.id} className="panel stack" href={base + item.id}>
-          <div className="row">
-            <span className="symbol">
-              <Icon
-                name={symbols[item.category] ?? "volunteer_activism"}
-                size="lg"
-              />
-            </span>
-            <span className="type-label-lg">{item.category}</span>
-          </div>
-          <h3>{item.title}</h3>
-          <p className="type-body-md text-text-muted flex-1">
-            {item.public_summary}
-          </p>
-          <Balance item={item} />
-          <div className="row type-label-lg">
-            {item.organization}
-            <Icon name="arrow_outward" />
-          </div>
-        </Link>
-      ))}
-    </div>
-  );
 }
 
 const statuses = {
