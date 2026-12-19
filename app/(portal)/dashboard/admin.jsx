@@ -1,5 +1,5 @@
 import Input from "@quilla-design/ui/Input";
-import { rows } from "@/lib/server/db";
+import { demo, rows } from "@/lib/server/db";
 import { modules, projects } from "@/lib/server/projects";
 import {
   auditLog,
@@ -13,6 +13,7 @@ import { courses } from "./organization";
 import { Action } from "../forms";
 import { statusName } from "../shared";
 import Text from "@quilla-design/ui/Text";
+import { CredentialAction, ModuleApprove } from "./credentials";
 
 function EmptyState({ children }) {
   return (
@@ -28,34 +29,56 @@ async function OrganizationReview({ org, user }) {
   const list = await modules({ user, params: { orgId: org.id } });
   const base = "/admin/orgs/" + org.id;
   const active = org.credential_status === "Active";
+  const approved = list.filter((m) => m.status === "approved").length;
+  const delivered = list.filter((m) => m.status === "completed").length;
   return (
     <section className="panel stack">
-      <h2>{org.name}</h2>
-      <p>Credencial RENOVA · {statusName(org.credential_status)}</p>
+      <Text as="h2" variant="headline-sm">
+        {org.name}
+      </Text>
+      <Text variant="body-md">
+        Credencial RENOVA · {statusName(org.credential_status)}
+      </Text>
+      <Text variant="body-md">
+        {approved} de 3 cursos aprobados
+        {delivered
+          ? " · " + delivered + " entregado" + (delivered === 1 ? "" : "s")
+          : ""}
+      </Text>
+      <Text variant="body-md" tone="muted">
+        Wallet de la organización · {org.stellar_address ?? "Sin vincular"}
+      </Text>
       {list.map((m) => (
         <div className="row" key={m.id}>
           <div>
-            <strong>
-              {courses[m.module_key][0]} · {statusName(m.status)}
-            </strong>
-            <p>{m.mock_deliverable}</p>
+            <Text variant="title-sm">
+              {courses[m.module_key][0]} ·{" "}
+              {m.status === "completed"
+                ? "Entregado · pendiente de aprobación"
+                : m.status === "approved"
+                  ? "Aprobado"
+                  : "Pendiente"}
+            </Text>
+            <Text variant="body-md" tone="muted">
+              {m.mock_deliverable ?? "Sin entrega todavía."}
+            </Text>
           </div>
           {m.status === "completed" && (
-            <Action
-              label="Aprobar entrega"
-              method="PATCH"
+            <ModuleApprove
+              courseName={courses[m.module_key][0]}
               path={base + "/modules/" + m.module_key + "/approve"}
             />
           )}
         </div>
       ))}
-      {list.filter((m) => m.status === "approved").length === 3 && (
-        <Action
-          path={base + "/credential/" + (active ? "revoke" : "grant")}
-          label={active ? "Revocar credencial" : "Emitir credencial"}
-          variant={active ? "danger" : "action"}
-        />
-      )}
+      <CredentialAction
+        path={base + "/credential/" + (active ? "revoke" : "grant")}
+        active={active}
+        approvedCount={approved}
+        adminWallet={user.stellar_address}
+        orgWallet={org.stellar_address}
+        demo={demo}
+      />
     </section>
   );
 }
@@ -120,7 +143,10 @@ async function Review({ user, item }) {
 export default async function Admin({ user, page }) {
   if (page === "organizations") {
     const list = await rows(
-      "SELECT id,name,credential_status FROM organizations ORDER BY name",
+      `SELECT o.id,o.name,o.credential_status,u.stellar_address
+       FROM organizations o
+       JOIN users u ON u.id = o.user_id
+       ORDER BY o.name`,
     );
     return list.length ? (
       list.map((org) => (
