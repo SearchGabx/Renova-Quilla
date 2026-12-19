@@ -102,6 +102,18 @@ try {
     const sql = await readFile(new URL(file, directory), "utf8");
     const checksum = createHash("sha256").update(sql).digest("hex");
     if (applied.has(file)) {
+      // El PR #20 publicó temporalmente 001 con las tablas que ahora crea 003.
+      if (
+        file === "001_initial_schema.sql" &&
+        applied.get(file) === "da0a1b565287ad4290dec7d0e7d91a89ee42dcdb642714561c7a69781d46f680" &&
+        checksum === "ac5c45ef9f0f6d46502928686d1bc2f80f673dc5ab0b1cd8f3e51f189115da3b"
+      ) {
+        await db.query(
+          "UPDATE schema_migrations SET checksum = $1 WHERE version = $2",
+          [checksum, file],
+        );
+        continue;
+      }
       if (applied.get(file) !== checksum)
         throw new Error(`Cambió la migración aplicada ${file}.`);
       continue;
