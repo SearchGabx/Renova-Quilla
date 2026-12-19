@@ -466,9 +466,9 @@ import { anchoredAnimation } from '@quilla-design/animations/modalAnimation';
     {
         title: 'Cambiar el contenido de una modal',
         body: <>
-                Secciones, pantallas o pasos cambian con la cortina de SettingsModal: <C>useContentSwap(key)</C> devuelve
+                Secciones, pantallas o pasos cambian con la cortina de transición: <C>useContentSwap(key)</C> devuelve
                 la <C>shownKey</C> que hay que pintar (va detrás de <C>key</C> mientras sale lo anterior) y el <C>ref</C> del
-                contenedor, cuyo alto se ajusta solo. La usan SettingsModal, AuthModal y OnboardingModal.
+                contenedor, cuyo alto se ajusta solo. La usa OnboardingModal.
             </>,
         Preview: ContentSwapPreview,
         code: `

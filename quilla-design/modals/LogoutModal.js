@@ -2,32 +2,26 @@
 import Modal from '@quilla-design/modals/Modal';
 import Button from '@quilla-design/ui/Button';
 import Text from '@quilla-design/ui/Text';
-import { useRouter } from 'next/navigation';
 import { useToast } from '@quilla-design/contexts/ToastContext';
 import { useAsyncAction } from '@quilla-design/hooks/useAsyncAction';
-import fetcher from '@quilla-design/utils/fetcher';
-import { useAuth } from '@quilla-design/contexts/authContext';
 
-// Confirma y hace `POST /logout`. `onLoggedOut`: para que se cierre también quien la abrió (el menú de la cuenta).
+// Confirma y hace `POST /api/v1/auth/logout`. `onLoggedOut`: para que se cierre también quien la abrió (el menú de la cuenta).
 export default function LogoutModal({ open, onClose, triggerRef, animation, onLoggedOut }) {
-    const { setUser } = useAuth();
     const toast = useToast();
-    const router = useRouter();
     const { run, loading } = useAsyncAction();
 
     // Handlers
     const handleLogout = async () => {
         const loggedOut = await run(async () => {
-            const response = await fetcher('/logout', { method: 'POST' });
+            const response = await fetch('/api/v1/auth/logout', { method: 'POST' });
             // fetch no lanza con 4xx/5xx: se lanza a mano
             if (!response.ok) throw new Error();
         });
         if (!loggedOut) return toast.danger('Hubo un error al intentar cerrar la sesión');
 
-        setUser(null);
         onClose?.();
         onLoggedOut?.();
-        router.replace(process.env.NEXT_PUBLIC_ROOT_PATH);
+        window.location.replace('/');
     };
 
     return (

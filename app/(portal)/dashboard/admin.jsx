@@ -1,0 +1,195 @@
+import Input from "@quilla-design/ui/Input";
+import { rows } from "@/lib/server/db";
+import { modules, projects } from "@/lib/server/projects";
+import {
+  auditLog,
+  reviewQueue,
+  evidence,
+  getInvoice,
+} from "@/lib/server/milestones";
+import { donations } from "@/lib/server/donations";
+import { cop } from "@/lib/navigation";
+import { courses } from "./organization";
+import { Action } from "../forms";
+import { statusName } from "../shared";
+
+async function OrganizationReview({ org, user }) {
+  const list = await modules({ user, params: { orgId: org.id } });
+  const base = "/admin/orgs/" + org.id;
+  const active = org.credential_status === "Active";
+  return (
+    <section className="panel stack">
+      <h2>{org.name}</h2>
+      <p>Credencial RENOVA · {statusName(org.credential_status)}</p>
+      {list.map((m) => (
+        <div className="row" key={m.id}>
+          <div>
+            <strong>
+              {courses[m.module_key][0]} · {statusName(m.status)}
+            </strong>
+            <p>{m.mock_deliverable}</p>
+          </div>
+          {m.status === "completed" && (
+            <Action
+              label="Aprobar entrega"
+              method="PATCH"
+              path={base + "/modules/" + m.module_key + "/approve"}
+            />
+          )}
+        </div>
+      ))}
+      {list.filter((m) => m.status === "approved").length === 3 && (
+        <Action
+          path={base + "/credential/" + (active ? "revoke" : "grant")}
+          label={active ? "Revocar credencial" : "Emitir credencial"}
+          variant={active ? "danger" : "action"}
+        />
+      )}
+    </section>
+  );
+}
+
+async function Review({ user, item }) {
+  const params = { campaignId: item.campaign_id, milestoneId: item.id };
+  const path = "/admin/projects/" + item.campaign_id + "/milestones/" + item.id;
+  const doc = item.invoice_id ? await getInvoice({ user, params }) : null;
+  const file = item.status === "Submitted" ? await evidence({ params }) : null;
+  return (
+    <section className="panel stack">
+      <h3>
+        {item.project_name} · {item.title}
+      </h3>
+      <p>
+        {cop(item.amount_cop)} · {statusName(item.status)}
+      </p>
+      {doc && (
+        <details>
+          <summary>XML · {statusName(doc.validation_status)}</summary>
+          <pre>{doc.xml}</pre>
+          {doc.validation_status === "pending" && (
+            <div className="row">
+              {["valid", "rejected"].map((status) => (
+                <Action
+                  key={status}
+                  path={path + "/invoice-xml"}
+                  method="PATCH"
+                  values={{ validation_status: status, id: doc.id }}
+                  label={status === "valid" ? "Validar XML" : "Rechazar XML"}
+                />
+              ))}
+            </div>
+          )}
+        </details>
+      )}
+      {file && (
+        <>
+          <p>{file.text}</p>
+          <code>{file.sha256_hash}</code>
+          {doc?.validation_status === "valid" && (
+            <Action label="Aprobar y liberar" path={path + "/approve"} />
+          )}
+          <Action
+            label="Rechazar entrega"
+            path={path + "/reject"}
+            variant="danger"
+          >
+            <Input
+              label="Código del motivo, p. ej. FALTA_SOPORTE"
+              name="reason_code"
+              pattern="[A-Za-z_]{3,40}"
+              required
+            />
+          </Action>
+        </>
+      )}
+    </section>
+  );
+}
+
+export default async function Admin({ user, page }) {
+  if (page === "organizations") {
+    const list = await rows(
+      "SELECT id,name,credential_status FROM organizations ORDER BY name",
+    );
+    return list.length ? (
+      list.map((org) => (
+        <OrganizationReview key={org.id} org={org} user={user} />
+      ))
+    ) : (
+      <p>Sin organizaciones registradas.</p>
+    );
+  }
+  if (page === "milestones") {
+    const queue = (await reviewQueue(user)).filter(
+      (m) => m.invoice_id || m.status !== "Pending",
+    );
+    return queue.length ? (
+      queue.map((item) => <Review key={item.id} item={item} user={user} />)
+    ) : (
+      <p>No hay entregas para revisar.</p>
+    );
+  }
+  if (page === "treasury") {
+    const payments = await donations({ user });
+    const list = await projects();
+    return (
+      <>
+        <h2>Aportes</h2>
+        {!payments.length && <p>Aún no hay aportes.</p>}
+        {payments.map((d) => (
+          <div key={d.id} className="panel row">
+            <div>
+              <strong>
+                {d.title} · {cop(d.amount_cop)}
+              </strong>
+              <p>{statusName(d.receipt_status)}</p>
+            </div>
+            {d.receipt_status === "ReceivedByFoundation" && (
+              <Action
+                label="Trasladar al proyecto"
+                path={"/admin/donations/" + d.id + "/forward"}
+              />
+            )}
+          </div>
+        ))}
+        <h2>Campañas</h2>
+        {list.map((p) => (
+          <div key={p.id} className="panel row">
+            {p.title} · {cop(p.raised)}
+            {!payments.some((d) => d.campaign_id === p.id) && (
+              <Action
+                label="Cancelar campaña"
+                path={"/projects/" + p.id + "/cancel"}
+                variant="danger"
+              />
+            )}
+          </div>
+        ))}
+      </>
+    );
+  }
+  const entries = await auditLog();
+  return (
+    <>
+      <a className="inline-link" href="/api/v1/admin/reports/private.pdf">
+        Informe privado imprimible
+      </a>
+      {!entries.length && <p>Sin eventos registrados.</p>}
+      {entries.map((e) => (
+        <div key={e.id} className="row panel">
+          <strong>
+            {e.entity_type} · {e.action}
+          </strong>
+          <span>
+            {e.actor_role} · {e.actor_id}
+          </span>
+          <time>
+            {e.created_at.toLocaleString("es-CO", {
+              timeZone: "America/Bogota",
+            })}
+          </time>
+        </div>
+      ))}
+    </>
+  );
+}

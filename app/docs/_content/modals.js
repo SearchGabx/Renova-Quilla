@@ -9,10 +9,8 @@ import Modal from '@quilla-design/modals/Modal';
 import FullscreenModal from '@quilla-design/modals/FullscreenModal';
 import ThemeModal from '@quilla-design/modals/ThemeModal';
 import OptionsModal from '@quilla-design/modals/OptionsModal';
-import SettingsModal from '@quilla-design/modals/SettingsModal';
 import LogoutModal from '@quilla-design/modals/LogoutModal';
 import OnboardingModal from '@quilla-design/modals/OnboardingModal';
-import AuthModal from '@quilla-design/modals/auth/AuthModal';
 import { anchoredAnimation } from '@quilla-design/animations/modalAnimation';
 import { C, Row } from '@/app/docs/_components/blocks';
 
@@ -392,21 +390,6 @@ function OptionsModalPreview() {
     );
 }
 
-function SettingsModalPreview() {
-    const [open, setOpen] = useState(false);
-    const buttonRef = useRef(null);
-
-    return (
-        <>
-            <Button ref={buttonRef} variant="action" onClick={() => setOpen(true)} className="self-start">
-                <Icon name="settings" size="sm" />
-                Configuración
-            </Button>
-            <SettingsModal open={open} onClose={() => setOpen(false)} triggerRef={buttonRef} />
-        </>
-    );
-}
-
 function LogoutModalPreview() {
     const [open, setOpen] = useState(false);
     const buttonRef = useRef(null);
@@ -439,47 +422,6 @@ function OnboardingModalPreview() {
                 onComplete={({ name, avatarSeed, colorSeedHex }) =>
                     toast.success({ title: `Hola, ${name}`, message: `avatar "${avatarSeed}" · color ${colorSeedHex}` })
                 }
-            />
-        </>
-    );
-}
-
-const AUTH_SCREENS = [
-    ['login', 'Iniciar sesión'],
-    ['register', 'Crear cuenta'],
-    ['verify', 'Verificar correo'],
-    ['recover', 'Recuperar contraseña'],
-    ['reset', 'Contraseña nueva'],
-];
-
-function AuthModalPreview() {
-    const [open, setOpen] = useState(false);
-    const [screen, setScreen] = useState('login');
-    // la modal sale del botón que se pulsó
-    const triggerRef = useRef(null);
-
-    const show = (next, event) => {
-        triggerRef.current = event.currentTarget;
-        setScreen(next);
-        setOpen(true);
-    };
-
-    return (
-        <>
-            <Row className="gap-group">
-                {AUTH_SCREENS.map(([key, label], i) => (
-                    <Button key={key} variant={i === 0 ? 'action' : 'default'} onClick={(event) => show(key, event)}>
-                        {label}
-                    </Button>
-                ))}
-            </Row>
-            <AuthModal
-                open={open}
-                onClose={() => setOpen(false)}
-                triggerRef={triggerRef}
-                screen={screen}
-                email={screen === 'login' || screen === 'register' ? '' : 'ada@ejemplo.com'}
-                token={screen === 'reset' ? 'token-de-ejemplo' : undefined}
             />
         </>
     );
@@ -551,7 +493,7 @@ const buttonRef = useRef(null);
         examples: [
             {
                 title: 'Uso básico',
-                body: 'Configuración, Apariencia y Cerrar sesión se abren encima del menú; Dar Feedback lleva a /feedback.',
+                body: 'El menú permite personalizar la apariencia y cerrar sesión.',
                 Preview: OptionsModalPreview,
                 code: `
 import OptionsModal from '@quilla-design/modals/OptionsModal';
@@ -567,44 +509,13 @@ import OptionsModal from '@quilla-design/modals/OptionsModal';
         props: BASE_PROPS,
     },
 
-    'settings-modal': {
-        summary: 'Cuenta y Cambiar contraseña. En el teléfono ocupa toda la pantalla.',
-        files: ['quilla-design/modals/SettingsModal.js', 'quilla-design/services/modals/useSettingsModal.jsx'],
-        examples: [
-            {
-                title: 'Uso básico',
-                body: <>Toda su lógica vive en <C>useSettingsModal</C>: el usuario sale de <C>useAuth()</C> y el cambio de contraseña llama a Fortify con <C>fetcher</C> (<C>POST /user/confirm-password</C>, luego <C>PUT /user/password</C>), muestra los errores de Laravel y al guardar pasa a una pantalla de éxito. Si el usuario no tiene contraseña (<C>has_password: false</C>, una cuenta de Google), la sección no sale.</>,
-                Preview: SettingsModalPreview,
-                code: `
-import SettingsModal from '@quilla-design/modals/SettingsModal';
-
-<SettingsModal open={open} onClose={() => setOpen(false)} triggerRef={buttonRef} />`,
-            },
-            {
-                title: 'Agregar una sección',
-                body: <>Súmala a <C>SECTIONS</C> (<C>useSettingsModal.jsx</C>) y pinta su contenido en <C>SettingsModal.js</C>.</>,
-                code: `
-// quilla-design/services/modals/useSettingsModal.jsx
-export const SECTIONS = [
-    { id: 'account', icon: 'person', label: 'Cuenta', shortLabel: 'Cuenta' },
-    { id: 'reset_password', icon: 'lock_reset', label: 'Cambiar contraseña', shortLabel: 'Contraseña' },
-    { id: 'notifications', icon: 'notifications', label: 'Notificaciones', shortLabel: 'Avisos' },
-];
-
-// quilla-design/modals/SettingsModal.js
-{activeSection === 'notifications' && <MisNotificaciones />}`,
-            },
-        ],
-        props: BASE_PROPS,
-    },
-
     'logout-modal': {
         summary: 'Confirmación de cierre de sesión.',
         files: ['quilla-design/modals/LogoutModal.js'],
         examples: [
             {
                 title: 'Uso básico',
-                body: <>Al pulsar &quot;Cerrar sesión&quot; hace <C>POST /logout</C> con <C>fetcher</C>, limpia el usuario de <C>useAuth()</C> y va a <C>NEXT_PUBLIC_ROOT_PATH</C>; si falla, muestra un toast.</>,
+                body: <>El botón llama a <C>POST /api/v1/auth/logout</C> y vuelve al inicio.</>,
                 Preview: LogoutModalPreview,
                 code: `
 import LogoutModal from '@quilla-design/modals/LogoutModal';
@@ -638,60 +549,8 @@ import OnboardingModal from '@quilla-design/modals/OnboardingModal';
     onComplete={({ name, avatarSeed, colorSeedHex }) => api.saveProfile({ name, avatarSeed, colorSeedHex })}
 />`,
             },
-            {
-                title: 'Abrirla la primera vez',
-                body: <>
-                Sin botón: ábrela según un campo del backend (como <C>onboarded_at</C>), no por el nombre: con OAuth el
-                usuario ya llega con nombre, y el paso del nombre ya trae el de la sesión. Sin triggerRef aparece con un fundido.
-            </>,
-                code: `
-const [open, setOpen] = useState(!user.onboarded_at);
-
-<OnboardingModal open={open} onClose={() => setOpen(false)} onComplete={guardarPerfil} />`,
-            },
         ],
         props: [...BASE_PROPS, ['onComplete', '({ name, avatarSeed, colorSeedHex }) => void', null, 'Al terminar el último paso.']],
     },
 
-    'auth-modal': {
-        summary: <>Login, registro, verificación y recuperación en una sola modal. Login y registro llevan &quot;Continuar con Google&quot; (abre <C>NEXT_PUBLIC_GOOGLE_AUTH_URL</C>, la ruta del backend que lleva a Google) y el aviso de Términos y Aviso de privacidad.</>,
-        files: ['quilla-design/modals/auth/AuthModal.js', 'quilla-design/services/modals/useAuthModal.jsx', 'quilla-design/services/modals/auth/'],
-        examples: [
-            {
-                title: 'Las pantallas',
-                body: <>
-                <C>screen</C> elige con cuál abre; dentro navega sola.
-            </>,
-                Preview: AuthModalPreview,
-                code: `
-<AuthModal screen="login" … />
-<AuthModal screen="register" … />
-<AuthModal screen="verify" email="ada@ejemplo.com" … />
-<AuthModal screen="verified" … />
-<AuthModal screen="recover" email="ada@ejemplo.com" … />
-<AuthModal screen="reset" email="ada@ejemplo.com" token={token} … />`,
-            },
-            {
-                title: 'Conectarla a tu API',
-                body: <>
-                La modal no recibe handlers: cada pantalla tiene su hook en <C>quilla-design/services/modals/auth/</C> con sus
-                llamadas a la API (con <C>fetcher</C>). Si una lanza un Error, su mensaje aparece en la pantalla. El usuario
-                lo recargan con <C>refreshUser()</C> de <C>useAuth()</C>, que pide <C>/api/me</C> (en <C>quilla-design/contexts/authContext.jsx</C>).
-                Al entrar (login con el correo confirmado o &quot;Continuar&quot; de &quot;Correo confirmado&quot;) va a{' '}
-                <C>NEXT_PUBLIC_REDIRECT_PATH</C> con <C>router.replace</C>, sin cerrarse: se va con la página.
-            </>,
-                code: `
-import AuthModal from '@quilla-design/modals/auth/AuthModal';
-
-<AuthModal open={open} onClose={() => setOpen(false)} triggerRef={buttonRef} screen="register" />`,
-            },
-        ],
-        props: [
-            ...BASE_PROPS,
-            ['screen', "'login' | 'register' | 'verify' | 'verified' | 'recover' | 'reset'", "'login'", 'Pantalla con la que abre.'],
-            ['email', 'string', "''", 'Correo precargado (útil para verify, recover y reset).'],
-            ['token', 'string', null, 'Token del enlace de recuperación; lo usa la pantalla reset.'],
-            ['verification', '{ id, hash, expires, signature }', null, 'Params del enlace de verificación; la pantalla verify confirma el correo al abrirse.'],
-        ],
-    },
 };

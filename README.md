@@ -1,16 +1,45 @@
-# Renova Quilla
+# Renova · Bloque Solidario
+
+Aplicación de proyectos comunitarios para Reciclando Sonrisas. El [spec del MVP](docs/SPEC.md) relaciona las vistas, los permisos, los endpoints y los [16 issues del equipo](https://github.com/SearchGabx/Renova-Quilla/issues?q=is%3Aissue+sort%3Acreated-asc).
+
+## Ejecutar la demo
+
+Usa Node.js 22.9 o superior, npm y una base PostgreSQL vacía dedicada a la demo. Con un servidor local activo y permisos de creación puedes preparar la base con `createdb renova`.
 
 ```bash
 npm ci
+cp .env.example .env.local
+```
+
+Ajusta `DATABASE_URL` en `.env.local`. Ejecuta `openssl rand -hex 32` dos veces y asigna valores distintos a `JWT_SECRET` y `PRIVATE_DATA_KEY`. Conserva la segunda clave para leer los datos cifrados. Define `DEMO_PASSWORD` con 12 a 72 bytes y deja `RENOVA_DEMO=true`.
+
+```bash
+npm run db:seed
 npm run dev
 ```
 
-La aplicación se abre en http://localhost:3000. El catálogo de componentes de [Quilla Design](quilla-design/README.md) está disponible en http://localhost:3000/docs durante el desarrollo.
+Abre [Renova](http://localhost:3000) o el [catálogo de Quilla Design](http://localhost:3000/docs) en desarrollo. `npm run db:seed` crea el esquema y los ejemplos. Se puede repetir y conserva las cuentas existentes. Para crear solo las tablas y vistas ejecuta `npm run db:setup`.
 
-Importa los componentes con el alias `@quilla-design/`.
+| Cuenta local | Recorrido |
+| --- | --- |
+| Sin sesión | Ver proyectos, organizaciones, detalle de hitos e informe público |
+| org@renova.test | Explorar el perfil acreditado, crear una campaña y enviar soportes |
+| donor@renova.test | Elegir un proyecto, simular un aporte y abrir el comprobante |
+| admin@renova.test | Revisar cursos, emitir y revocar credenciales, trasladar aportes y liberar hitos |
 
-```tsx
-import Button from "@quilla-design/ui/Button";
-```
+Las tres cuentas usan la contraseña configurada al sembrar. Para probar la academia desde cero registra una organización nueva. En otra sesión entra como administrador y aprueba sus tres entregas antes de emitir la credencial.
 
-Si cambias la semilla de color en `quilla-design/theme/palette.js`, ejecuta `npm run theme` para regenerar la paleta en CSS.
+## Qué permite comprobar la demo
+
+- Sesión JWT en cookie del mismo origen, autorización por rol y titularidad, persistencia PostgreSQL y auditoría. El administrador se crea mediante el script de datos, fuera del formulario de registro.
+- Donación directa o mediante la fundación. El segundo canal queda pendiente hasta que tesorería traslada el aporte. Los saldos se expresan en pesos colombianos enteros.
+- Soporte privado de texto ficticio, confirmación de privacidad, hash con nonce y XML generado para un concepto sin impuestos. El administrador valida el último XML y solo puede liberar un hito con saldo suficiente. La disputa queda pendiente del árbitro.
+- Las rutas de informes con sufijo `.pdf` y el comprobante devuelven HTML imprimible. El navegador permite guardarlo como PDF.
+
+Usa datos ficticios. Las credenciales, el escrow, la asociación de wallet y las transferencias se simulan localmente. La cancelación se limita a proyectos sin aportes. El modo de prueba deja los hashes de transacción vacíos. Las variables de Testnet están reservadas para las siguientes iteraciones. Desactivar `RENOVA_DEMO` bloquea las operaciones simuladas. La firma de Varial, el contrato Soroban, Trustless Work, el filtro de archivos, la revisión KYC y la expedición fiscal tienen tareas propias en el spec.
+
+## Desarrollo
+
+- `app/(portal)/` contiene las vistas y formularios. Importa los componentes de [Quilla Design](quilla-design/README.md) mediante `@quilla-design/`.
+- `app/api/v1/` contiene los Route Handlers. Las consultas y transacciones compartidas están en `lib/server/`. El esquema inicial está en [db/schema.sql](db/schema.sql).
+- Ejecuta `npm run lint` y `npm run build` antes de enviar cambios. Si cambias la semilla de color en `quilla-design/theme/palette.js`, regenera la paleta con `npm run theme`.

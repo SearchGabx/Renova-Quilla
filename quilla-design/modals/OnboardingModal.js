@@ -11,7 +11,7 @@ import FormError from '@quilla-design/ui/FormError';
 import useOnboardingModal, { STEPS } from '@quilla-design/services/modals/useOnboardingModal';
 
 /* Onboarding en cuatro pasos (bienvenida, nombre, color, listo). Al terminar: `onComplete({ name, avatarSeed, colorSeedHex })`.
-   El paso del nombre ya trae el de la sesión (por ejemplo, el de OAuth). */
+*/
 export default function OnboardingModal({ open, onClose, triggerRef, onComplete }) {
     const {
         viewportRef,

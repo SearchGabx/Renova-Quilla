@@ -7,21 +7,30 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "theme": "esbuild quilla-design/theme/generateTheme.mjs --bundle --platform=node --format=esm --outfile=node_modules/.cache/quilla-design-theme.mjs && node node_modules/.cache/quilla-design-theme.mjs"
+    "theme": "esbuild quilla-design/theme/generateTheme.mjs --bundle --platform=node --format=esm --outfile=node_modules/.cache/quilla-design-theme.mjs && node node_modules/.cache/quilla-design-theme.mjs",
+    "db:setup": "node --env-file-if-exists=.env.local db/setup.mjs",
+    "db:seed": "node --env-file-if-exists=.env.local db/setup.mjs --seed"
   },
   "dependencies": {
     "@blobatar/react": "^2.7.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@gsap/react": "^2.1.2",
     "@material/material-color-utilities": "^0.4.0",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "bcryptjs": "^3.0.3",
     "blobatar": "^2.7.0",
     "class-variance-authority": "^0.7.1",
+    "fast-xml-parser": "^5.12.1",
     "gsap": "^3.15.1",
+    "jose": "^6.3.1",
     "material-symbols": "^0.46.0",
     "next": "16.5.3",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "^3.7.3"
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

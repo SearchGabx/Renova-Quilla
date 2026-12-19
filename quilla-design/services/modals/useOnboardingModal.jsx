@@ -3,20 +3,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { EXPRESSIVE, STANDARD, M3_EASE, motion } from '@quilla-design/animations/motion';
 import { useTheme } from '@quilla-design/contexts/ThemeContext';
-import { useAuth } from '@quilla-design/contexts/authContext';
 import { useContentSwap } from '@quilla-design/hooks/animations/useContentSwap';
 import { useAsyncAction } from '@quilla-design/hooks/useAsyncAction';
-import fetcher from '@quilla-design/utils/fetcher';
 
 export const STEPS = ['welcome', 'profile', 'color', 'done'];
 
 export default function useOnboardingModal({ open, onClose, onComplete }) {
     const { colorSeedHex } = useTheme();
-    const { user } = useAuth();
     const { run, loading, error, setError } = useAsyncAction();
     const [step, setStep] = useState(0);
-    const [name, setName] = useState(user?.name ?? '');
-    const [avatarName, setAvatarName] = useState(user?.name?.trim() ?? '');
+    const [name, setName] = useState('');
+    const [avatarName, setAvatarName] = useState('');
     const [glyph, setGlyph] = useState('arrow_forward');
     const [wasOpen, setWasOpen] = useState(open);
 
@@ -29,12 +26,11 @@ export default function useOnboardingModal({ open, onClose, onComplete }) {
     const stepNodes = useRef({});
     const stepNodeSetters = useRef({});
 
-    // Cada vez que se abre arranca con el nombre de la sesión (el de OAuth), que puede llegar después de montarse.
     if (open !== wasOpen) {
         setWasOpen(open);
         if (open) {
-            setName(user?.name ?? '');
-            setAvatarName(user?.name?.trim() ?? '');
+            setName('');
+            setAvatarName('');
         }
     }
 
@@ -107,19 +103,9 @@ export default function useOnboardingModal({ open, onClose, onComplete }) {
         if (!canAdvance) return;
         setAvatarName(trimmedName);
 
-        if (isProfileStep) {
-            const saved = await run(async () => {
-                const response = await fetcher('/api/users/register-name', { method: 'POST', body: { name: trimmedName } });
-                if (!response.ok) {
-                    const { message } = await response.json().catch(() => ({}));
-                    throw new Error(message || 'No se pudo guardar tu nombre.');
-                }
-            });
-            if (!saved) return;
-        }
-
         if (isLastStep) {
-            onComplete?.({ name: trimmedName, avatarSeed, colorSeedHex });
+            const saved = await run(() => onComplete?.({ name: trimmedName, avatarSeed, colorSeedHex }));
+            if (!saved) return;
             onClose?.();
             return;
         }
