@@ -113,10 +113,11 @@ Base `/api/v1`. La tabla conserva los métodos y rutas del brief. Los errores JS
 | Método | Endpoint | Rol | Descripción |
 | :---- | :---- | :---- | :---- |
 | `POST` | `/projects/:campaignId/donations` | `donor` | Crea registro de donación (`DirectToOrg` \| `ViaFoundation`) y arma XDR para firmar con Varial Wallet. |
-| `GET` | `/donations` | `donor`, `admin` | Para `donor`: historial propio de aportes. Para `admin`: bandeja global filtrable por `receipt_status` (`ReceivedByFoundation` \| `EscrowFunded`) y canal. |
+| `GET` | `/donations` | `donor`, `admin` | Filtra por `receipt_status`, `donation_channel` y `tax_validated` (`true` o `false`). El donante ve sus aportes y la fundación ve la bandeja global. |
 | `POST` | `/admin/donations/:receiptId/forward` | `admin` | Para `ViaFoundation`: envía fondos al escrow del proyecto y guarda `funding_tx_hash` (`EscrowFunded`). |
+| `PATCH` | `/admin/donations/:receiptId/tax` | `admin` | Registra la decisión de validación fiscal tras revisión manual de identidad para un aporte `ViaFoundation`. Guarda fecha y auditoría. |
 | `GET` | `/donations/:receiptId` | `donor`, `admin` | Datos del comprobante de donación (monto, estado, `tx_hash`, URL del QR a Testnet). |
-| `GET` | `/donations/:receiptId/certificate` | `donor`, `admin` | Descarga comprobante/certificado (marca `tax_eligible: true` solo si es `ViaFoundation`). |
+| `GET` | `/donations/:receiptId/certificate` | `donor`, `admin` | Documento imprimible del titular o de la fundación. El certificado fiscal requiere que el aporte `ViaFoundation` esté validado. Los documentos simulados llevan la leyenda «Sin validez fiscal». |
 
 ### Auditoría y XML privado de cotizaciones/facturas (Admin + Org emisora)
 

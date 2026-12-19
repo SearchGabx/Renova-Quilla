@@ -73,3 +73,18 @@ npm run dev -- --hostname 127.0.0.1 --port 3147
 ```
 
 En otra terminal, ejecuta `npm run test:issue-10`. La prueba también consulta PostgreSQL directamente para comprobar que `encrypted_file` no contiene el texto original y que cada corrección conserva su hash.
+
+## Verificación del issue #14
+
+Reutiliza la misma base preparada (con `db:seed`). La migración `007` añade `tax_validated` y `tax_validated_at` a `donation_receipts` sin alterar las anteriores. La prueba registra dos donantes y ejercita:
+
+- Solo el titular y la fundación consultan el comprobante. Tras la revisión manual de identidad, un administrador de la fundación registra la validación con `PATCH /api/v1/admin/donations/:receiptId/tax`. Una validación repetida responde `409` y no duplica el evento de auditoría.
+- El certificado fiscal requiere un aporte `ViaFoundation` validado. En la demo el documento se identifica como simulación y lleva la leyenda «Sin validez fiscal». El QR directo usa `stellar_tx_hash` y el del puente espera `funding_tx_hash`.
+- El informe privado toma saldos, aportes, hitos, XML y auditoría de una misma instantánea de la base. El informe público se limita a datos públicos del proyecto y montos agregados.
+
+```bash
+npm run db:seed
+npm run dev -- --hostname 127.0.0.1 --port 3147
+```
+
+En otra terminal, ejecuta `npm run test:issue-14`. La prueba inyecta hashes de Testnet en PostgreSQL para comprobar el QR por canal sin depender de la red real.
