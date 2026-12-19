@@ -1,21 +1,18 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import Link from "next/link";
 import { z } from "zod";
 import { session } from "@/lib/server/session";
 import { home, panels } from "@/lib/navigation";
-import { Action } from "../../../forms";
 import { validId } from "../../../shared";
 import Organization from "../../organization";
 import Admin from "../../admin";
 import Donor from "../../donor";
+import AccessDenied from "../../denied";
+import Text from "@quilla-design/ui/Text";
+import DashboardLoading from "../../loading";
 
 const views = { org: Organization, admin: Admin, donor: Donor };
-const labels = {
-  org: "Organización",
-  admin: "Reciclando Sonrisas",
-  donor: "Donante",
-};
+
 async function Dashboard({ params }) {
   const { role, section = [] } = await params;
   const user = await session();
@@ -26,7 +23,8 @@ async function Dashboard({ params }) {
       role === "donor" && page === "donate" && z.uuid().safeParse(id).success;
     redirect(project ? "/login?project=" + id : "/login");
   }
-  if (user.role !== role || !section.length) redirect(home(user.role));
+  if (user.role !== role) return <AccessDenied href={home(user.role)} />;
+  if (!section.length) redirect(home(user.role));
   const [page, id] = section;
   const detail = role === "donor" && page === "donate";
   if (!Object.hasOwn(panels[role], page) && !detail) notFound();
@@ -40,27 +38,9 @@ async function Dashboard({ params }) {
   const View = views[role];
   return (
     <div className="stack">
-      <div className="row">
-        <strong>{user.name ?? labels[role]}</strong>
-        <Action
-          path="/auth/logout"
-          label="Cerrar sesión"
-          pending="Cerrando sesión…"
-          variant="ghost"
-        />
-      </div>
-      <nav className="tabs type-label-lg">
-        {Object.entries(panels[role]).map(([url, label]) => (
-          <Link
-            key={url}
-            href={"/dashboard/" + role + "/" + url}
-            aria-current={page === url ? "page" : undefined}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-      <h1>{detail ? "Apoyar un proyecto" : panels[role][page]}</h1>
+      <Text as="h2" variant="headline-sm">
+        {detail ? "Apoyar un proyecto" : panels[role][page]}
+      </Text>
       <View user={user} page={page} id={id} />
     </div>
   );
@@ -68,7 +48,7 @@ async function Dashboard({ params }) {
 
 export default function Page(props) {
   return (
-    <Suspense fallback={<p role="status">Cargando…</p>}>
+    <Suspense fallback={<DashboardLoading />}>
       <Dashboard {...props} />
     </Suspense>
   );
