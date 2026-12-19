@@ -27,9 +27,13 @@ const categories = [
 
 const emptyMilestone = () => ({ title: "", amount: "" });
 
-async function settleSigned(path, body) {
+export async function settleSigned(path, body) {
   let current = await api(path, "POST", body);
-  while (current.unsigned_xdr) {
+  while (current.unsigned_xdr || current.next_phase) {
+    if (!current.unsigned_xdr && current.next_phase) {
+      current = await api(path, "POST", { phase: current.next_phase });
+      continue;
+    }
     try {
       const signed = await signTransactionWithVarial(
         current.unsigned_xdr,
@@ -40,7 +44,6 @@ async function settleSigned(path, body) {
         intent_id: current.intent_id,
         status: "confirmed",
         tx_hash: txHash,
-        ...(current.next_phase ? { phase: current.next_phase } : {}),
       });
     } catch (error) {
       if (current.intent_id && error.rejected) {
@@ -316,7 +319,7 @@ export function MilestoneSupport({
         setError("Confirma que el soporte no incluye datos personales.");
         return;
       }
-      await api(path + "/evidence", "POST", {
+      await settleSigned(path + "/evidence", {
         privacy_checked: true,
         text: text.trim(),
       });
@@ -343,7 +346,7 @@ export function MilestoneSupport({
         return;
       }
       const data = await fileToBase64(file, setProgress);
-      await api(path + "/evidence", "POST", {
+      await settleSigned(path + "/evidence", {
         privacy_checked: true,
         file: { mime_type: file.type, data },
       });
@@ -487,7 +490,7 @@ export function DisputeAction({ path }) {
 
   const submit = () =>
     run(async () => {
-      await api(path, "POST", {});
+      await settleSigned(path, {});
       setOpen(false);
       toast.success("Disputa enviada a la fundación.");
       router.refresh();

@@ -12,6 +12,7 @@ import { useAsyncAction } from "@quilla-design/hooks/useAsyncAction";
 import { cop } from "@/lib/navigation";
 import { api } from "@/lib/varial";
 import { ConfirmModal } from "./credentials";
+import { settleSigned } from "./campaigns";
 
 export function EvidenceViewer({ url, mimeType, hash }) {
   const [payload, setPayload] = useState(null);
@@ -153,7 +154,7 @@ export function MilestoneDecision({
 
   const approve = () =>
     run(async () => {
-      await api(approvePath, "POST", {});
+      await settleSigned(approvePath, {});
       setApproveOpen(false);
       toast.success("Hito aprobado y liberado.");
       router.refresh();
@@ -240,7 +241,7 @@ export function ForwardAction({ path, disabled, hint }) {
 
   const submit = () =>
     run(async () => {
-      await api(path, "POST", {});
+      await settleSigned(path, {});
       setOpen(false);
       toast.success("Aporte trasladado al proyecto.");
       router.refresh();
@@ -287,37 +288,7 @@ export function CancelCampaign({ path, disabled, hint, demo }) {
 
   const submit = () =>
     run(async () => {
-      let current = await api(path, "POST", {});
-      while (current.unsigned_xdr) {
-        const { signTransactionWithVarial, submitSignedXdr } = await import(
-          "@/lib/varial"
-        );
-        try {
-          const signed = await signTransactionWithVarial(
-            current.unsigned_xdr,
-            current.signer_address,
-          );
-          const txHash = await submitSignedXdr(signed);
-          current = await api(path, "POST", {
-            intent_id: current.intent_id,
-            status: "confirmed",
-            tx_hash: txHash,
-            ...(current.next_phase ? { phase: current.next_phase } : {}),
-          });
-        } catch (signError) {
-          if (current.intent_id && signError.rejected) {
-            await api(path, "POST", {
-              intent_id: current.intent_id,
-              status: "cancelled",
-              reason: "admin_rejected_in_varial",
-            }).catch(() => {});
-            throw new Error(
-              "Firma cancelada en Varial Wallet. La campaña no cambió.",
-            );
-          }
-          throw signError;
-        }
-      }
+      const current = await settleSigned(path, {});
       setOpen(false);
       toast.success(
         current.refund_policy && current.refund_policy !== "no_funds"
