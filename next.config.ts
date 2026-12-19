@@ -7,6 +7,14 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  pageExtensions:
+    process.env.NODE_ENV === "development"
+      ? ["dev.js", "tsx", "ts", "jsx", "js"]
+      : ["tsx", "ts", "jsx", "js"],
+  typescript: {
+    tsconfigPath:
+      process.env.NODE_ENV === "development" ? "tsconfig.json" : "tsconfig.build.json",
+  },
   turbopack: {
     rules: {
       "*.css": {
