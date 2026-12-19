@@ -9,7 +9,9 @@
     "lint": "eslint",
     "theme": "esbuild quilla-design/theme/generateTheme.mjs --bundle --platform=node --format=esm --outfile=node_modules/.cache/quilla-design-theme.mjs && node node_modules/.cache/quilla-design-theme.mjs",
     "db:setup": "node --env-file-if-exists=.env.local db/setup.mjs",
-    "db:seed": "node --env-file-if-exists=.env.local db/setup.mjs --seed"
+    "db:seed": "node --env-file-if-exists=.env.local db/setup.mjs --seed",
+    "stellar:verify": "node --env-file-if-exists=.env.local scripts/verify-stellar-setup.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@blobatar/react": "^2.7.0",

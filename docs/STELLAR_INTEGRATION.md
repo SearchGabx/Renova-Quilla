@@ -1,0 +1,121 @@
+# Integración Stellar Testnet, Varial Wallet e Interfaz XDR
+
+Documento de referencia del issue `#2` (`[02/16] Backend · Preparar Stellar Testnet, Varial y cuentas de firma`) y contrato base para los issues `#6`, `#9` y `#12`.
+
+## 1. Principio no custodial
+
+Renova **nunca** solicita, recibe, registra ni almacena claves privadas (`S...`), frases semilla ni secretos de wallet.
+
+- Toda firma criptográfica se ejecuta en el navegador mediante **Varial Wallet** (o wallet compatible con Stellar Testnet).
+- El backend rechaza con HTTP `400` cualquier payload o variable que contenga una semilla Ed25519 válida (`StrKey.isValidEd25519SecretSeed`).
+- Las variables de entorno únicamente almacenan claves públicas (`G...`) e identificadores de contrato (`C...`).
+
+## 2. Red, servicios y cuentas de prueba
+
+El MVP opera exclusivamente sobre **Stellar Testnet** (`Test SDF Network ; September 2015`). Mainnet queda bloqueada por configuración (`STELLAR_NETWORK=TESTNET`).
+
+| Variable | Valor por defecto / formato | Propósito |
+| --- | --- | --- |
+| `STELLAR_NETWORK` | `TESTNET` | Bloquea cualquier red distinta a Testnet. |
+| `STELLAR_NETWORK_PASSPHRASE` | `Test SDF Network ; September 2015` | Passphrase oficial de Testnet para validar y firmar XDR. |
+| `STELLAR_RPC_URL` | `https://soroban-testnet.stellar.org` | RPC de Soroban (`getHealth`, `simulateTransaction`, `getTransaction`). |
+| `STELLAR_HORIZON_URL` | `https://horizon-testnet.stellar.org` | Verificación de cuentas, trustlines y pagos clásicos. |
+| `STELLAR_EXPERT_URL` | `https://stellar.expert/explorer/testnet` | Enlace público de trazabilidad y QR por `tx_hash`. |
+| `TRUSTLESS_WORK_API_URL` | `https://dev.api.trustlesswork.com` | API de escrows multi-hito en Testnet. |
+| `TRUSTLESS_WORK_API_KEY` | Secreto local (no versionar) | Cabecera `x-api-key` para Trustless Work. |
+| `FOUNDATION_ADDRESS` | `G...` | Cuenta puente de la Fundación para aportes `ViaFoundation`. |
+| `APPROVER_ADDRESS` | `G...` | Cuenta que aprueba hitos en Trustless Work. |
+| `RELEASE_SIGNER_ADDRESS` | `G...` | Cuenta que firma la liberación de fondos (configurable aparte, puede coincidir con `APPROVER_ADDRESS` en demo). |
+| `DISPUTE_RESOLVER_ADDRESS` | `G...` | Árbitro independiente (debe ser distinta a `PLATFORM_ADDRESS`, `APPROVER_ADDRESS` y `RELEASE_SIGNER_ADDRESS`). |
+| `PLATFORM_ADDRESS` | `G...` | Cuenta de plataforma (separada de `DISPUTE_RESOLVER_ADDRESS`). |
+
+Verificación rápida de conectividad y cuentas:
+
+```bash
+npm run stellar:verify
+```
+
+## 3. Activo de prueba y equivalencia COP / token
+
+- **Activo por defecto:** `USDC` en Stellar Testnet (`TEST_ASSET_CODE=USDC`, emisor oficial Circle Testnet `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`).
+- **Precisión:** `7` decimales (`1 token = 10_000_000 stroops`), estándar nativo de Stellar.
+- **Tasa fija de demo:** `COP_PER_TEST_TOKEN=4000` (`4.000 COP = 1.0000000 USDC`).
+- **Aritmética exacta:** Todas las conversiones en `lib/server/stellar/asset.js` usan `BigInt` en stroops, sin punto flotante IEEE-754.
+- **Modos de redondeo:**
+  - `HALF_UP` (por defecto): redondeo al stroop más cercano, empates hacia arriba (`remainder * 2n >= denominator`).
+  - `CEIL`: redondeo hacia arriba (útil para garantizar cobertura mínima en fondeos).
+  - `FLOOR`: redondeo hacia abajo (útil para reportes conservadores en COP).
+
+| Monto COP | Tasa COP/token | Modo | Stroops | Token (7 decimales) |
+| --- | --- | --- | --- | --- |
+| `1,000,000` | `4000` | `HALF_UP` | `2500000000` | `250.0000000` |
+| `10,000` | `4000` | `HALF_UP` | `25000000` | `2.5000000` |
+| `1` | `3000` | `HALF_UP` | `3333` | `0.0003333` |
+| `2` | `3000` | `HALF_UP` | `6667` | `0.0006667` |
+| `1` | `3000` | `CEIL` | `3334` | `0.0003334` |
+
+## 4. Verificación de posesión de wallet (`/api/v1/me/wallet`)
+
+Cada vinculación de wallet exige demostrar posesión criptográfica de la dirección pública `G...` mediante un reto de un solo uso persistido en `wallet_challenges`:
+
+1. **Solicitar reto:** `POST /api/v1/me/wallet` (o `PATCH /api/v1/me/wallet` con `{ "action": "challenge", "stellar_address": "G..." }`).
+   - El backend emite un `nonce` aleatorio de 32 bytes, fija caducidad (`WALLET_CHALLENGE_TTL_SECONDS`, por defecto `300s`) y devuelve tanto:
+     - `challenge_xdr`: transacción `ManageData` con secuencia `0` (estilo SEP-10, no ejecutable en cadena) firmable con `signTransaction` en Varial Wallet.
+     - `challenge_message`: mensaje canónico SEP-53 firmable con `signMessage`.
+2. **Confirmar firma:** `PATCH /api/v1/me/wallet`
+   - Con XDR firmado: `{ "challenge_id": "...", "stellar_address": "G...", "network_passphrase": "Test SDF Network ; September 2015", "signed_xdr": "..." }`
+   - O con firma SEP-53: `{ "challenge_id": "...", "stellar_address": "G...", "network_passphrase": "Test SDF Network ; September 2015", "signature": "<base64 o hex de 64 bytes>" }`
+   - Validaciones obligatorias:
+     - `challenge_id` pertenece al usuario autenticado (`404` si es ajeno o inexistente).
+     - Estado `pending` (`409` si ya fue usado o cancelado → bloquea replay).
+     - Vigencia `now < expires_at` (`409` si caducó).
+     - Red exacta `Test SDF Network ; September 2015` (`400` si viene otra red).
+     - Firma Ed25519 válida del `stellar_address` del reto (`403` si es una firma ajena).
+     - `signature_hash` único (`409` si se intenta reutilizar la misma firma).
+3. **Cancelar firma:** `PATCH /api/v1/me/wallet` con `{ "challenge_id": "...", "status": "cancelled", "reason": "user_rejected" }`.
+   - Marca el reto como `cancelled`, conserva intacto `users.stellar_address`, registra el evento en `audit_log` y rechaza cualquier intento posterior de confirmar ese mismo reto (`409`).
+
+> En modo local (`RENOVA_DEMO=true`), `PATCH /api/v1/me/wallet` conserva compatibilidad con `{ "stellar_address": "G..." }` sin reto para ensayos locales. Con `RENOVA_DEMO=false`, el reto firmado es obligatorio.
+
+## 5. Interfaz XDR y reconciliación por hash (`stellar_intents`)
+
+Todas las operaciones on-chain de los issues `#6` (`renova_badge`), `#9` (escrows) y `#12` (donaciones, forward y liberaciones) comparten el contrato de `lib/server/stellar/reconcile.js`:
+
+```mermaid
+sequenceDiagram
+  participant UI as Navegador + Varial Wallet
+  participant API as Backend Renova
+  participant DB as PostgreSQL (stellar_intents)
+  participant RPC as Stellar Testnet (Soroban RPC / Horizon)
+
+  UI->>API: 1. Solicita operación (ej. grant_badge / donate / release)
+  API->>DB: Inserta intent (status=prepared, unsigned_xdr, expires_at)
+  API-->>UI: { intent_id, unsigned_xdr, network_passphrase, signer_address }
+  UI->>UI: Usuario firma o cancela en Varial Wallet
+  alt Usuario cancela
+    UI->>API: { intent_id, status: "cancelled" }
+    API->>DB: status=cancelled + audit_log (sin efectos locales)
+  else Usuario firma y envía a Testnet
+    UI->>RPC: Envía XDR firmado y obtiene tx_hash
+    UI->>API: { intent_id, status: "confirmed", tx_hash }
+    API->>RPC: getTransaction(tx_hash) / Horizon fallback
+    RPC-->>API: SUCCESS + ledger
+    API->>DB: status=confirmed, tx_hash UNIQUE + efectos locales + audit_log
+    API-->>UI: { intent_id, status: "confirmed", tx_hash, explorer_url }
+  end
+```
+
+### Garantías de idempotencia y seguridad
+
+- **Unicidad por hash:** `stellar_intents.tx_hash` es `UNIQUE`; un mismo hash no puede conciliar dos intenciones distintas (`409`).
+- **Reintentos seguros:** Reenviar el mismo `(intent_id, tx_hash)` ya confirmado devuelve `{ status: "confirmed", idempotent: true }` sin duplicar efectos locales.
+- **Cancelación limpia:** Si el usuario cancela en Varial Wallet, el estado pasa a `cancelled` sin mutar saldos, credenciales ni hitos.
+- **Sin efectos prematuros:** Ninguna proyección local (credencial activa, escrow desplegado, aporte en `EscrowFunded`, hito `Released`) se aplica antes de confirmar `SUCCESS` en Stellar Testnet.
+
+## 6. Pruebas reproducibles
+
+```bash
+npm test
+npm run lint
+npm run build
+```
