@@ -12,6 +12,7 @@
     "db:seed": "node --env-file-if-exists=.env.local db/setup.mjs --seed",
     "db:admin": "node --env-file-if-exists=.env.local db/create-admin.mjs",
     "stellar:verify": "node --env-file-if-exists=.env.local scripts/verify-stellar-setup.mjs",
+    "stellar:badge": "node --env-file-if-exists=.env.local scripts/verify-badge-testnet.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:issue-1": "node --env-file-if-exists=.env.local --test test/issue-1.test.mjs"
   },
