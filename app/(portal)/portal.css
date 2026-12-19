@@ -206,3 +206,20 @@
   padding: 0;
   margin: 0;
 }
+.portal ul.stack {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+/* Imprimir el comprobante: solo el contenido, sin navegación ni botones. */
+@media print {
+  .portal nav,
+  .portal [data-print-hide],
+  .portal header button {
+    display: none !important;
+  }
+  .portal .panel {
+    break-inside: avoid;
+    border-color: #999;
+  }
+}
