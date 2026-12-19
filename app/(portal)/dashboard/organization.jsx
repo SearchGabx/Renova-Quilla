@@ -2,12 +2,18 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import Text from "@quilla-design/ui/Text";
 import { demo } from "@/lib/server/db";
-import { credential, modules, ownProjects } from "@/lib/server/projects";
+import {
+  credential,
+  modules,
+  ownProjects,
+  projectEscrow,
+} from "@/lib/server/projects";
 import { reviewQueue } from "@/lib/server/milestones";
 import { cop } from "@/lib/navigation";
-import { Action, CampaignForm, Support } from "../forms";
 import { ProjectList, statusName } from "../shared";
 import { AcademyDelivery, WalletPanel } from "./credentials";
+import { CampaignForm, DisputeAction, MilestoneSupport } from "./campaigns";
+import { Figures } from "../cards";
 
 export const courses = {
   marketing: [
@@ -121,35 +127,44 @@ export default async function Organization({ user, page, id }) {
     );
   const item = list.find((p) => p.id === id);
   if (!item) notFound();
+  const escrow = await projectEscrow({ params: { campaignId: id } });
   const queue = (await reviewQueue(user)).filter((m) => m.campaign_id === id);
   return (
     <>
-      <h2>
+      <Text as="h2" variant="headline-sm">
         {item.title} · {statusName(item.status)}
-      </h2>
+      </Text>
+      <Figures item={item} />
+      <Text variant="body-md" tone="muted">
+        Liquidez · saldo bloqueado {cop(escrow.locked)} · pendiente en fundación{" "}
+        {cop(escrow.escrow.liquidity.pending_foundation_cop)}
+      </Text>
       {queue.map((m) => {
         const path = "/projects/" + id + "/milestones/" + m.id;
         return (
           <section key={m.id} className="stack panel">
             <div className="row">
-              <h3>{m.title}</h3>
-              {cop(m.amount_cop)} · {statusName(m.status)}
+              <Text as="h3" variant="title-md">
+                {m.title}
+              </Text>
+              <Text variant="body-md">
+                {cop(m.amount_cop)} · {statusName(m.status)}
+              </Text>
             </div>
-            {m.invoice_id && (
-              <a
-                className="inline-link"
-                href={"/api/v1" + path + "/invoice-xml"}
-              >
-                Consultar XML · {statusName(m.validation_status)}
-              </a>
+            {m.reason_code && (
+              <Text variant="body-md">Motivo · {m.reason_code}</Text>
             )}
-            {m.reason_code && <p>Motivo · {m.reason_code}</p>}
-            {item.status === "Active" &&
-              ["Pending", "Submitted", "Rejected"].includes(m.status) && (
-                <Support path={path} submitted={m.status === "Submitted"} />
-              )}
+            {item.status === "Active" && (
+              <MilestoneSupport
+                path={path}
+                amount={m.amount_cop}
+                status={m.status}
+                invoiceId={m.invoice_id}
+                validationStatus={statusName(m.validation_status)}
+              />
+            )}
             {item.status === "Active" && m.status === "Rejected" && (
-              <Action path={path + "/dispute"} label="Escalar disputa" />
+              <DisputeAction path={path + "/dispute"} />
             )}
           </section>
         );
