@@ -162,7 +162,24 @@ npm run stellar:badge -- <ORG_PUBLIC_KEY_G...>
   - Si no hay saldo bloqueado en escrow (`locked = 0`), cancela la campaña dejando traza de cualquier saldo pendiente en cuenta puente (`pending_foundation_refund`).
   - Si hay saldo bloqueado (`locked > 0`), calcula el plan exacto de reembolso en stroops (`DirectToOrg` → wallet del donante; `ViaFoundation` → `FOUNDATION_ADDRESS`) y orquesta las dos firmas no custodiales en Trustless Work: `dispute` (`approver`) y `resolve_refund` (`disputeResolver`).
 
-## 8. Pruebas reproducibles
+## 8. Aportes, cuenta puente y liberaciones (`#12`)
+
+- **`POST /api/v1/projects/:campaignId/donations`**:
+  - **`DirectToOrg`**: prepara `fund-escrow` en Trustless Work; tras confirmar `stellar_tx_hash` en Testnet registra `EscrowFunded` y suma a `raised`.
+  - **`ViaFoundation`**: cifra identidad fiscal del donante (nunca en texto plano en `stellar_intents`), construye pago Stellar Testnet hacia `FOUNDATION_ADDRESS` y tras confirmar `stellar_tx_hash` registra `ReceivedByFoundation` (**excluido de `raised`** hasta confirmar `forward`).
+- **`POST /api/v1/admin/donations/:receiptId/forward`**:
+  - Exige autoridad de `FOUNDATION_ADDRESS`, prepara `fund-escrow` desde la cuenta puente, exige `funding_tx_hash` distinto de `stellar_tx_hash`, concilia de forma idempotente y bloquea cualquier intento de doble forward (`409`).
+- **`POST /api/v1/projects/:campaignId/milestones/:milestoneId/evidence`**:
+  - Reutiliza el filtro de privacidad, cifrado y cálculo `SHA-256(contenido + nonce)` del issue `#10` y envía **exclusivamente el hash SHA-256** a `change-milestone-status` en Trustless Work.
+- **`POST /api/v1/admin/projects/:campaignId/milestones/:milestoneId/approve`**:
+  - Exige XML validado (`valid`), liquidez local (`raised >= released + amount_cop`) y saldo en vivo en escrow antes de cada paso.
+  - Aplica separación de autoridad: `Submitted → Approved` firmado por `APPROVER_ADDRESS` y `Approved → Released` firmado por `RELEASE_SIGNER_ADDRESS`, con reintento idempotente sin doble liberación.
+- **`POST /api/v1/admin/projects/:campaignId/milestones/:milestoneId/reject`**: transiciona `Submitted → Rejected` con `reason_code` validado y registro en `audit_log`.
+- **`POST /api/v1/projects/:campaignId/milestones/:milestoneId/dispute`**:
+  - Escalado (`org`): `Rejected → Disputed` mediante `dispute-milestone`.
+  - Resolución (`admin` con wallet `DISPUTE_RESOLVER_ADDRESS`): `Disputed → Approved | Rejected` mediante `resolve-milestone-dispute` (`403` para cualquier otra cuenta).
+
+## 9. Pruebas reproducibles
 
 ```bash
 npm test
