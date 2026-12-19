@@ -5,8 +5,9 @@ import { useToast } from "@quilla-design/contexts/ToastContext";
 
 const short = (hash) => hash.slice(0, 8) + "…" + hash.slice(-8);
 
-// Hash de transacción abreviado, con botón para copiarlo completo.
-export function CopyHash({ hash, label }) {
+// Hash de transacción con botón para copiarlo. `full` lo muestra entero (comprobante imprimible);
+// sin `full` se abrevia (historial).
+export function CopyHash({ hash, label, full = false }) {
   const toast = useToast();
   const copy = async () => {
     try {
@@ -19,7 +20,7 @@ export function CopyHash({ hash, label }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-group">
       <code className="type-body-sm break-all" title={hash}>
-        {short(hash)}
+        {full ? hash : short(hash)}
       </code>
       <Button
         variant="ghost"

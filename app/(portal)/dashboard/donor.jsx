@@ -58,7 +58,11 @@ function Transaction({ label, hash, pending }) {
       </Text>
       {hash ? (
         <span className="inline-flex flex-wrap items-center gap-group">
-          <CopyHash hash={hash} label={"Hash de " + label.toLowerCase()} />
+          <CopyHash
+            hash={hash}
+            label={"Hash de " + label.toLowerCase()}
+            full
+          />
           <TxLink href={txUrl(hash)} label="Ver en Testnet" />
         </span>
       ) : (
@@ -190,8 +194,7 @@ async function Receipt({ user, id }) {
                     ? "No aplica: un aporte simulado no tiene validez fiscal."
                     : fiscal
                       ? "Reciclando Sonrisas validó tu identidad el " +
-                        when(item.tax_validated_at) +
-                        "."
+                        when(item.tax_validated_at)
                       : "Solo Reciclando Sonrisas lo expide, después de revisar manualmente tu identidad."}
               </Text>
             </span>
