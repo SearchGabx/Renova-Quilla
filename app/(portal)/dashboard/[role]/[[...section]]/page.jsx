@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
+import { z } from "zod";
 import { session } from "@/lib/server/session";
 import { home, panels } from "@/lib/navigation";
 import { Action } from "../../../forms";
@@ -18,7 +19,13 @@ const labels = {
 async function Dashboard({ params }) {
   const { role, section = [] } = await params;
   const user = await session();
-  if (!user) redirect("/login");
+  if (!user) {
+    // conserva el proyecto elegido para volver a él después de ingresar
+    const [page, id] = section;
+    const project =
+      role === "donor" && page === "donate" && z.uuid().safeParse(id).success;
+    redirect(project ? "/login?project=" + id : "/login");
+  }
   if (user.role !== role || !section.length) redirect(home(user.role));
   const [page, id] = section;
   const detail = role === "donor" && page === "donate";
@@ -35,7 +42,12 @@ async function Dashboard({ params }) {
     <div className="stack">
       <div className="row">
         <strong>{user.name ?? labels[role]}</strong>
-        <Action path="/auth/logout" label="Cerrar sesión" variant="ghost" />
+        <Action
+          path="/auth/logout"
+          label="Cerrar sesión"
+          pending="Cerrando sesión…"
+          variant="ghost"
+        />
       </div>
       <nav className="tabs type-label-lg">
         {Object.entries(panels[role]).map(([url, label]) => (

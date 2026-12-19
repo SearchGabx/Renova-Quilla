@@ -9,7 +9,7 @@ import FormError from "@quilla-design/ui/FormError";
 import ThemeModal from "@quilla-design/modals/ThemeModal";
 import { useToast } from "@quilla-design/contexts/ToastContext";
 import { useAsyncAction } from "@quilla-design/hooks/useAsyncAction";
-import { home } from "@/lib/navigation";
+import { destination } from "@/lib/navigation";
 
 export function Appearance() {
   const [open, setOpen] = useState(false);
@@ -40,6 +40,7 @@ export function Action({
   transform,
   redirectTo,
   variant = "action",
+  pending = "Guardando…",
 }) {
   const { loading, error, run } = useAsyncAction();
   const router = useRouter();
@@ -55,8 +56,12 @@ export function Action({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message);
+      // una respuesta sin JSON (proxy, caída del servidor) no debe mostrar un error del navegador
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok)
+        throw new Error(
+          data.message ?? "Servicio temporalmente no disponible.",
+        );
       if (redirectTo) {
         window.location.assign(redirectTo(data));
         return;
@@ -71,15 +76,20 @@ export function Action({
     });
   };
   return (
-    <form className="stack" onSubmit={submit}>
+    <form className="stack" onSubmit={submit} aria-busy={loading}>
       {children}
       <FormError>{error}</FormError>
       <Button type="submit" shape="pill" variant={variant} disabled={loading}>
-        {loading ? "Guardando…" : label}
+        {loading ? pending : label}
       </Button>
     </form>
   );
 }
+
+const accountTypes = [
+  ["donor", "Donante", "favorite"],
+  ["org", "Organización comunitaria", "groups"],
+];
 
 export function Access({ register = false, projectId }) {
   const [role, setRole] = useState("donor");
@@ -87,26 +97,37 @@ export function Access({ register = false, projectId }) {
     <Action
       path={register ? "/auth/register" : "/auth/login"}
       label={register ? "Crear cuenta" : "Ingresar"}
-      redirectTo={(user) =>
-        user.role === "donor" && projectId
-          ? "/dashboard/donor/donate/" + projectId
-          : home(user.role)
-      }
+      pending={register ? "Creando cuenta…" : "Ingresando…"}
+      redirectTo={(user) => destination(user.role, projectId)}
     >
       {register && (
         <>
-          <label>
-            Tipo de cuenta
-            <select
-              name="role"
-              className="mott-field w-full"
-              value={role}
-              onChange={(event) => setRole(event.target.value)}
-            >
-              <option value="donor">Donante</option>
-              <option value="org">Organización comunitaria</option>
-            </select>
-          </label>
+          {/* El administrador se crea fuera del registro: solo donante u organización */}
+          <input type="hidden" name="role" value={role} />
+          <div
+            role="group"
+            aria-labelledby="account-type"
+            className="flex w-full flex-col gap-1"
+          >
+            <span id="account-type" className="type-body-sm text-text-muted">
+              Tipo de cuenta
+            </span>
+            <div className="flex flex-wrap gap-group">
+              {accountTypes.map(([value, text, icon]) => (
+                <Button
+                  key={value}
+                  shape="pill"
+                  variant={role === value ? "action" : "default"}
+                  quiet={role !== value}
+                  aria-pressed={role === value}
+                  onClick={() => setRole(value)}
+                >
+                  <Icon name={icon} />
+                  {text}
+                </Button>
+              ))}
+            </div>
+          </div>
           {role === "org" && (
             <Input
               label="Nombre público de la organización"
