@@ -16,7 +16,7 @@ import {
   submitSignedXdr,
 } from "@/lib/varial";
 
-function ConfirmModal({
+export function ConfirmModal({
   open,
   triggerRef,
   title,

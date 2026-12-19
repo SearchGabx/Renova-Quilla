@@ -1,19 +1,25 @@
-import Input from "@quilla-design/ui/Input";
 import { demo, rows } from "@/lib/server/db";
-import { modules, projects } from "@/lib/server/projects";
+import { modules, projects, projectEscrow } from "@/lib/server/projects";
 import {
   auditLog,
   reviewQueue,
   evidence,
   getInvoice,
 } from "@/lib/server/milestones";
-import { donations } from "@/lib/server/donations";
+import { donations, receipt } from "@/lib/server/donations";
 import { cop } from "@/lib/navigation";
 import { courses } from "./organization";
-import { Action } from "../forms";
 import { statusName } from "../shared";
 import Text from "@quilla-design/ui/Text";
 import { CredentialAction, ModuleApprove } from "./credentials";
+import {
+  CancelCampaign,
+  EvidenceViewer,
+  MilestoneDecision,
+  TreasuryFilters,
+  XmlReview,
+} from "./admin-review";
+import { Figures } from "../cards";
 
 function EmptyState({ children }) {
   return (
@@ -88,53 +94,64 @@ async function Review({ user, item }) {
   const path = "/admin/projects/" + item.campaign_id + "/milestones/" + item.id;
   const doc = item.invoice_id ? await getInvoice({ user, params }) : null;
   const file = item.status === "Submitted" ? await evidence({ params }) : null;
+  const escrow = await projectEscrow({
+    params: { campaignId: item.campaign_id },
+  });
+  const liquidity = escrow.escrow.liquidity;
+  const fundedEnough =
+    liquidity.raised_cop >= liquidity.released_cop + item.amount_cop;
+  const canApprove =
+    item.status === "Submitted" &&
+    doc?.validation_status === "valid" &&
+    fundedEnough;
+  const approveHint = !doc
+    ? "Falta el XML de cotización o factura."
+    : doc.validation_status !== "valid"
+      ? "Valida primero el XML."
+      : !fundedEnough
+        ? "Saldo insuficiente para liberar este hito."
+        : "";
+
   return (
     <section className="panel stack">
-      <h3>
+      <Text as="h3" variant="title-md">
         {item.project_name} · {item.title}
-      </h3>
-      <p>
+      </Text>
+      <Text variant="body-md">
         {cop(item.amount_cop)} · {statusName(item.status)}
-      </p>
-      {doc && (
-        <details>
-          <summary>XML · {statusName(doc.validation_status)}</summary>
-          <pre>{doc.xml}</pre>
-          {doc.validation_status === "pending" && (
-            <div className="row">
-              {["valid", "rejected"].map((status) => (
-                <Action
-                  key={status}
-                  path={path + "/invoice-xml"}
-                  method="PATCH"
-                  values={{ validation_status: status, id: doc.id }}
-                  label={status === "valid" ? "Validar XML" : "Rechazar XML"}
-                />
-              ))}
-            </div>
-          )}
-        </details>
-      )}
+      </Text>
+      <Figures
+        item={{
+          goal_cop: liquidity.goal_cop,
+          raised: liquidity.raised_cop,
+          released: liquidity.released_cop,
+          balance: liquidity.locked_cop,
+        }}
+      />
+      <Text variant="body-md" tone="muted">
+        Liquidez disponible para liberar ·{" "}
+        {cop(liquidity.available_to_release_cop)} · pendiente en fundación ·{" "}
+        {cop(liquidity.pending_foundation_cop)}
+      </Text>
+      <Text variant="body-md" tone="muted">
+        Aprobación y liberación usan firmas separadas en Testnet. En la demo
+        local ambas quedan simuladas.
+      </Text>
+      {doc && <XmlReview path={path + "/invoice-xml"} doc={doc} />}
       {file && (
-        <>
-          <p>{file.text}</p>
-          <code>{file.sha256_hash}</code>
-          {doc?.validation_status === "valid" && (
-            <Action label="Aprobar y liberar" path={path + "/approve"} />
-          )}
-          <Action
-            label="Rechazar entrega"
-            path={path + "/reject"}
-            variant="danger"
-          >
-            <Input
-              label="Código del motivo, p. ej. FALTA_SOPORTE"
-              name="reason_code"
-              pattern="[A-Za-z_]{3,40}"
-              required
-            />
-          </Action>
-        </>
+        <EvidenceViewer
+          url={file.url}
+          mimeType={file.mime_type}
+          hash={file.sha256_hash}
+        />
+      )}
+      {item.status === "Submitted" && (
+        <MilestoneDecision
+          approvePath={path + "/approve"}
+          rejectPath={path + "/reject"}
+          canApprove={canApprove}
+          approveHint={approveHint}
+        />
       )}
     </section>
   );
@@ -169,57 +186,91 @@ export default async function Admin({ user, page }) {
   if (page === "treasury") {
     const payments = await donations({ user });
     const list = await projects();
+    const detailed = await Promise.all(
+      payments.map(async (item) => {
+        if (item.donation_channel !== "ViaFoundation") return item;
+        const full = await receipt({ user, params: { receiptId: item.id } });
+        return { ...item, identity: full.identity };
+      }),
+    );
+    const campaignRows = await Promise.all(
+      list.map(async (campaign) => {
+        const escrow = await projectEscrow({
+          params: { campaignId: campaign.id },
+        });
+        const hasPayments = payments.some((d) => d.campaign_id === campaign.id);
+        return { campaign, escrow, hasPayments };
+      }),
+    );
     return (
       <>
-        <h2>Aportes</h2>
-        {!payments.length && <EmptyState>Aún no hay aportes.</EmptyState>}
-        {payments.map((d) => (
-          <div key={d.id} className="panel row">
-            <div>
-              <strong>
-                {d.title} · {cop(d.amount_cop)}
-              </strong>
-              <p>{statusName(d.receipt_status)}</p>
+        <Text as="h2" variant="headline-sm">
+          Aportes
+        </Text>
+        {!detailed.length && <EmptyState>Aún no hay aportes.</EmptyState>}
+        {detailed.length > 0 && (
+          <TreasuryFilters payments={detailed} campaigns={list} />
+        )}
+        <Text as="h2" variant="headline-sm">
+          Campañas
+        </Text>
+        {campaignRows.map(({ campaign, escrow, hasPayments }) => {
+          const liquidity = escrow.escrow.liquidity;
+          const cancelBlocked =
+            campaign.status !== "Active" || (demo && hasPayments);
+          const hint =
+            campaign.status !== "Active"
+              ? "La campaña ya está cerrada."
+              : demo && hasPayments
+                ? "La demo solo cancela proyectos sin aportes. El reembolso con saldo queda para Testnet."
+                : "";
+          return (
+            <div key={campaign.id} className="panel stack">
+              <Text variant="title-sm">
+                {campaign.title} · {statusName(campaign.status)}
+              </Text>
+              <Figures item={campaign} />
+              <Text variant="body-md" tone="muted">
+                Escrow · {escrow.escrow.escrow_status} · saldo bloqueado{" "}
+                {cop(liquidity.locked_cop)} · pendiente en fundación{" "}
+                {cop(liquidity.pending_foundation_cop)}
+              </Text>
+              {escrow.escrow.refund_policy && (
+                <Text variant="body-md">
+                  Reembolso · {escrow.escrow.refund_policy}
+                </Text>
+              )}
+              <CancelCampaign
+                path={"/projects/" + campaign.id + "/cancel"}
+                disabled={cancelBlocked}
+                hint={hint}
+                demo={demo}
+              />
             </div>
-            {d.receipt_status === "ReceivedByFoundation" && (
-              <Action
-                label="Trasladar al proyecto"
-                path={"/admin/donations/" + d.id + "/forward"}
-              />
-            )}
-          </div>
-        ))}
-        <h2>Campañas</h2>
-        {list.map((p) => (
-          <div key={p.id} className="panel row">
-            {p.title} · {cop(p.raised)}
-            {!payments.some((d) => d.campaign_id === p.id) && (
-              <Action
-                label="Cancelar campaña"
-                path={"/projects/" + p.id + "/cancel"}
-                variant="danger"
-              />
-            )}
-          </div>
-        ))}
+          );
+        })}
       </>
     );
   }
   const entries = await auditLog();
   return (
     <>
+      <Text variant="body-md" tone="muted">
+        El informe privado es solo para la fundación. No incluye evidencias ni
+        XML en las vistas públicas.
+      </Text>
       <a className="inline-link" href="/api/v1/admin/reports/private.pdf">
         Informe privado imprimible
       </a>
       {!entries.length && <EmptyState>Sin eventos registrados.</EmptyState>}
       {entries.map((e) => (
         <div key={e.id} className="row panel">
-          <strong>
+          <Text variant="title-sm">
             {e.entity_type} · {e.action}
-          </strong>
-          <span>
+          </Text>
+          <Text variant="body-md">
             {e.actor_role} · {e.actor_id}
-          </span>
+          </Text>
           <time>
             {e.created_at.toLocaleString("es-CO", {
               timeZone: "America/Bogota",
