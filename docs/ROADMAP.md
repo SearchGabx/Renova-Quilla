@@ -32,6 +32,7 @@ Cierre de los bloqueadores identificados en [SDD.md §7](./SDD.md#7-brechas-bloq
 - [ ] Compilar y desplegar `contracts/renova_badge` en Stellar Testnet (idealmente migrando `init` a `__constructor` atómico) y registrar `RENOVA_BADGE_CONTRACT_ID`.
 - [ ] Configurar `.env.local` con `TRUSTLESS_WORK_API_KEY` y las 5 cuentas públicas fondeadas con trustline USDC Testnet (`npm run stellar:verify` y `npm run stellar:badge`).
 - [ ] Ejecutar prueba end-to-end real sin mocks (acreditación → escrow → donación directa y puente + `forward` → evidencia por hash → aprobación y liberación → disputa y cancelación) y documentar los hashes verificables en Stellar Expert Testnet.
+- [ ] **Ficha de propuesta en campañas (alcance lean):** Agregar campos aditivos `nullable` en `campaigns` (`problem_summary`, `beneficiary_profile`, `beneficiary_count`, `location_label`) con filtro anti-PII y resumen escaneable para donantes en la vista pública del proyecto.
 
 ## Fase 4 — Post-MVP (Explícitamente diferido / fuera de alcance MVP)
 - [ ] Migración de evidencias binarias de PostgreSQL a Object Storage (S3/R2) y cuotas avanzadas por organización.

@@ -23,8 +23,9 @@ Las organizaciones comunitarias necesitan financiamiento transparente para proye
 1. **Acreditación comunitaria (Academia → Credencial RENOVA):**
    - La organización entrega los 3 módulos de Academia Renova (`marketing`, `proyectos`, `contabilidad`), pasando cada uno de `pending → completed → approved`.
    - Solo con `3/3` aprobados el administrador firma `grant_badge` en el contrato `renova_badge` (Soroban Testnet). La revocación (`revoke_badge`) bloquea campañas nuevas y conserva historial.
-2. **Despliegue de campaña multi-hito:**
+2. **Despliegue de campaña multi-hito (con ficha de propuesta):**
    - Exige meta en COP enteros positivos y suma exacta de `1..20` hitos igual a la meta.
+   - Incluye una ficha corta y estructurada que explica el *porqué* de la solicitud sin exponer datos personales: **problema** (resumen breve), **perfil beneficiario**, **cantidad estimada** y **barrio o municipio**.
    - Antes de crear el escrow en Trustless Work, el backend revalida `has_active_badge` en Soroban RPC; si falla el RPC o la credencial no está activa, se bloquea la creación (*fail-closed*).
    - Los roles on-chain se configuran con separación explícita: organización como `serviceProvider`/`receiver`, cuentas configurables para `APPROVER_ADDRESS` y `RELEASE_SIGNER_ADDRESS`, cuenta puente `FOUNDATION_ADDRESS`, `PLATFORM_ADDRESS` y árbitro independiente `DISPUTE_RESOLVER_ADDRESS`.
 3. **Aportes en dos canales (`DirectToOrg` vs `ViaFoundation`):**
