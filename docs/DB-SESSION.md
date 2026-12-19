@@ -1,0 +1,50 @@
+# Base de datos y sesión
+
+## Migraciones
+
+`npm run db:setup` aplica los archivos SQL de `db/migrations/` en orden. PostgreSQL registra cada archivo aplicado y su checksum en `schema_migrations`. El bloqueo de PostgreSQL serializa las ejecuciones simultáneas. Usa un archivo numerado nuevo para cada cambio de esquema. Los archivos ya aplicados son inmutables.
+
+`001_initial_schema.sql` contiene el esquema del MVP. Una base preparada con el script anterior puede aplicar la migración y conservar los datos existentes. `002_auth_rate_limits.sql` añade los contadores compartidos en PostgreSQL. `npm run db:seed` aplica las mismas migraciones y carga ejemplos si `RENOVA_DEMO=true`.
+
+## Alta privada de administración
+
+Configura `DATABASE_URL` y aplica las migraciones. En Bash, ejecuta los siguientes comandos con acceso a la base. El comando lee la contraseña por stdin y guarda solo su hash. Valida el correo y exige una contraseña de al menos 12 caracteres y como máximo 72 bytes. Si el correo ya existe, devuelve un error y conserva intactos el rol y la contraseña.
+
+```bash
+npm run db:setup
+read -r -s -p 'Contraseña del administrador: ' renova_admin_password
+printf '\n'
+printf '%s' "$renova_admin_password" | npm run db:admin -- admin@ejemplo.org
+unset renova_admin_password
+```
+
+## Contrato de errores
+
+El navegador recibe la sesión en una cookie HttpOnly con vigencia de ocho horas. En los errores, el formulario puede mostrar `message` y decidir por `code` qué estado presentar. Las respuestas privadas usan `Cache-Control: private, no-store`.
+
+| HTTP | `code` | Caso |
+| --- | --- | --- |
+| 400 | `INVALID_INPUT` | Campos inválidos o intento de registrar el rol admin |
+| 401 | `INVALID_CREDENTIALS` | Correo desconocido o contraseña incorrecta |
+| 401 | `UNAUTHENTICATED` | Sesión ausente, inválida o expirada |
+| 403 | `FORBIDDEN` | Rol sin permiso u origen inválido |
+| 404 | `NOT_FOUND` | Recurso ausente o perteneciente a otra cuenta |
+| 409 | `EMAIL_ALREADY_REGISTERED` | Correo duplicado, sin distinguir mayúsculas |
+| 409 | `CONFLICT` | Estado del recurso incompatible |
+| 429 | `RATE_LIMITED` | Límite de solicitudes. La cabecera `Retry-After` indica los segundos de espera |
+| 503 | `UNAVAILABLE` | Servicio temporalmente indisponible |
+
+Cada ventana de 15 minutos admite hasta cinco intentos de acceso por correo normalizado, 60 por origen para login y 30 por origen para registro. Los límites cuentan todas las solicitudes que alcanzan la operación, incluidas las exitosas. Las solicitudes bloqueadas conservan el vencimiento de la ventana. Para separar orígenes detrás de un proxy, configura `AUTH_TRUSTED_IP_HEADER` con un encabezado que el proxy sobrescriba siempre y restringe el acceso directo al servidor. Sin ese encabezado válido, se usa un origen compartido.
+
+## Verificación del issue #1
+
+Usa una base PostgreSQL vacía y dedicada a la prueba. Configura `.env.local` según `.env.example`, con `RENOVA_DEMO=true`. La prueba usa el mismo `JWT_SECRET` que el servidor local y crea cuentas y aportes ficticios.
+
+```bash
+npm ci
+npm run db:seed
+npm run db:seed
+npm run dev -- --hostname 127.0.0.1 --port 3147
+```
+
+En otra terminal, ejecuta `npm run test:issue-1`. Si vuelves a correrlo varias veces en una ventana de 15 minutos, usa una base de prueba nueva o espera a que se reinicie el límite por origen. Ejecuta `npm run lint` y `npm run build` para verificar el resto del proyecto.

@@ -57,7 +57,7 @@ Cada fila corresponde a un issue del repositorio. El orden indica prioridad. Qui
 
 ## Contrato objetivo de la API
 
-Base `/api/v1`. La tabla conserva los métodos y rutas del brief. Errores JSON con message, 400 para datos inválidos, 401 sin sesión, 403 por rol, 404 para recursos ajenos o ausentes y 409 por estado incompatible. La demo añade POST /auth/logout. Rutas sujetas a integración y diferencias del prototipo en el README.
+Base `/api/v1`. La tabla conserva los métodos y rutas del brief. Los errores JSON incluyen `message` y `code`. El contrato de acceso documenta los estados HTTP, incluido `429` con `Retry-After`. La demo añade `POST /auth/logout`. Consulta las diferencias del prototipo en el README y los códigos en la [guía de base de datos y sesión](DB-SESSION.md#contrato-de-errores).
 
 ### Público (sin sesión — landing general)
 
