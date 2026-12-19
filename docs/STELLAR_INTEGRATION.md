@@ -112,7 +112,57 @@ sequenceDiagram
 - **Cancelación limpia:** Si el usuario cancela en Varial Wallet, el estado pasa a `cancelled` sin mutar saldos, credenciales ni hitos.
 - **Sin efectos prematuros:** Ninguna proyección local (credencial activa, escrow desplegado, aporte en `EscrowFunded`, hito `Released`) se aplica antes de confirmar `SUCCESS` en Stellar Testnet.
 
-## 6. Pruebas reproducibles
+## 6. Credencial RENOVA en Soroban (`#6` · `contracts/renova_badge`)
+
+El contrato Soroban en `contracts/renova_badge/src/lib.rs` expone:
+
+- `init(admin: Address)`: inicializa una sola vez la cuenta administradora de la Fundación (`admin.require_auth()`).
+- `grant_badge(org: Address)`: emite la credencial `Active` con firma del administrador (rechaza duplicados activos).
+- `revoke_badge(org: Address)`: cambia el estado a `Revoked` conservando historial en cadena.
+- `has_active_badge(org: Address) -> bool`: consulta de solo lectura utilizada en `GET /api/v1/orgs/:orgId/credential` y antes de cada `POST /api/v1/projects`.
+
+### Compilación y despliegue en Stellar Testnet
+
+```bash
+cd contracts/renova_badge
+cargo test
+stellar contract build
+stellar contract deploy \
+  --wasm target/wasm32v1-none/release/renova_badge.wasm \
+  --source <ADMIN_ALIAS> \
+  --network testnet
+# Guardar el C... devuelto en RENOVA_BADGE_CONTRACT_ID (.env.local)
+stellar contract invoke \
+  --id <RENOVA_BADGE_CONTRACT_ID> \
+  --source <ADMIN_ALIAS> \
+  --network testnet \
+  -- init --admin <ADMIN_PUBLIC_KEY_G...>
+```
+
+Verificación rápida de lectura RPC (`has_active_badge`):
+
+```bash
+npm run stellar:badge -- <ORG_PUBLIC_KEY_G...>
+```
+
+### Flujo API (`POST /admin/orgs/:orgId/credential/grant|revoke`)
+
+1. **Preparar XDR** (`{ "action": "prepare" }` o llamada estándar con `RENOVA_BADGE_CONTRACT_ID` configurado): valida 3/3 cursos `approved` (en `grant`), wallet vinculada de administrador y organización, deduplica intenciones `prepared` vigentes y devuelve `unsigned_xdr` + `intent_id` sin mutar `organizations.credential_status`.
+2. **Conciliar** (`{ "intent_id": "...", "status": "confirmed", "tx_hash": "..." }` o `"status": "cancelled"`): verifica el hash en Testnet, revalida `has_active_badge` en Soroban RPC (falla cerrado con `503` si el RPC está caído) y actualiza la proyección local (`credential_status`, `credential_tx_hash`, `credential_contract_id`) de forma idempotente.
+
+## 7. Escrows multi-hito, liquidez y cancelación (`#9` · Trustless Work)
+
+- **`POST /api/v1/projects`**:
+  - Exige COP enteros positivos, suma exacta de hitos igual a `goal_cop`, roles separados (`disputeResolver` distinto de `platformAddress`, `approver` y `releaseSigner`) y `engagementId` único igual al `id` de campaña.
+  - Revalida `has_active_badge` en Soroban RPC antes de llamar a Trustless Work (`503` si el RPC falla, `403` si la credencial fue revocada).
+  - Previene despliegues duplicados ante respuestas tardías mediante `idempotency_key` y deduplicación de `stellar_intents` pendientes.
+  - La campaña queda en `escrow_status='pending'` (oculta en el directorio público) hasta conciliar el `tx_hash` de despliegue y verificar `engagementId` en Trustless Work.
+- **`GET /api/v1/projects/:campaignId/escrow`**: devuelve proyección local, saldo puente pendiente (`ReceivedByFoundation`, fuera de `raised`), saldo en vivo de Trustless Work y estado de conciliación (`in_sync`).
+- **`POST /api/v1/projects/:campaignId/cancel`**:
+  - Si no hay saldo bloqueado en escrow (`locked = 0`), cancela la campaña dejando traza de cualquier saldo pendiente en cuenta puente (`pending_foundation_refund`).
+  - Si hay saldo bloqueado (`locked > 0`), calcula el plan exacto de reembolso en stroops (`DirectToOrg` → wallet del donante; `ViaFoundation` → `FOUNDATION_ADDRESS`) y orquesta las dos firmas no custodiales en Trustless Work: `dispute` (`approver`) y `resolve_refund` (`disputeResolver`).
+
+## 8. Pruebas reproducibles
 
 ```bash
 npm test
