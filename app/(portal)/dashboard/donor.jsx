@@ -7,6 +7,7 @@ import { Balance, ProjectList, statusName } from "../shared";
 import { demo } from "@/lib/server/db";
 import { getStellarConfig } from "@/lib/server/stellar/index.js";
 import DonateForm from "../donate";
+import { WalletPanel } from "./credentials";
 
 export default async function Donor({ user, page, id }) {
   if (page === "donate") {
@@ -17,6 +18,8 @@ export default async function Donor({ user, page, id }) {
       },
     );
     const { horizonUrl, asset } = getStellarConfig();
+    // mismo criterio del backend (#12): en la demo, un proyecto sin escrow desplegado registra el aporte simulado
+    const simulated = demo && !item.trustless_contract_id;
     return (
       <section className="stack panel max-w-reading">
         <Link
@@ -27,6 +30,16 @@ export default async function Donor({ user, page, id }) {
         </Link>
         <h2>{item.title}</h2>
         <Balance item={item} />
+        {item.status === "Active" && !simulated && (
+          <div className="stack">
+            <p className="type-body-md">
+              {user.stellar_address
+                ? "Firmarás con esta wallet de Stellar Testnet. Si quieres usar otra, vincúlala antes de aportar."
+                : "Para aportar en Stellar Testnet, primero vincula tu Varial Wallet."}
+            </p>
+            <WalletPanel address={user.stellar_address} demo={demo} />
+          </div>
+        )}
         {item.status === "Active" ? (
           <DonateForm
             campaign={{
@@ -37,7 +50,7 @@ export default async function Donor({ user, page, id }) {
             }}
             asset={{ code: asset.code, copPerToken: asset.copPerToken }}
             horizonUrl={horizonUrl}
-            demo={demo}
+            simulated={simulated}
           />
         ) : (
           <p>Esta campaña está cerrada y ya no recibe aportes.</p>

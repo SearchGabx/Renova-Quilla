@@ -3,13 +3,13 @@
 /*
   Firma no custodial con Varial Wallet (antes Freighter), vía @stellar/varial-sdk.
   La clave nunca sale de la extensión: Renova recibe el XDR firmado, lo envía a Stellar Testnet
-  y concilia el hash con el backend (docs/STELLAR_INTEGRATION.md §5).
+  y concilia el hash con el backend (docs/STELLAR_INTEGRATION.md §5 y §8).
 */
 
 export class WalletError extends Error {
   constructor(kind, message) {
     super(message);
-    this.kind = kind; // missing | cancelled | account | network | submit
+    this.kind = kind; // missing | cancelled | account | network | submit | pending
   }
 }
 
@@ -58,8 +58,30 @@ export async function signWithVarial({ xdr, networkPassphrase, address }) {
   return signed.signedTxXdr;
 }
 
-// Envía el XDR firmado a Horizon Testnet y devuelve el hash de la transacción.
-export async function submitToTestnet(horizonUrl, signedXdr) {
+// Hash de la transacción firmada, calculado antes de enviarla: identifica el pago aunque Horizon no responda.
+export async function signedTxHash(signedXdr, networkPassphrase) {
+  const { TransactionBuilder } = await import("@stellar/stellar-sdk");
+  const bytes = TransactionBuilder.fromXDR(signedXdr, networkPassphrase).hash();
+  // en el navegador hash() puede ser un Uint8Array sin toString("hex"): se convierte byte a byte
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/*
+  Envía el XDR firmado a Horizon Testnet y devuelve el hash.
+  - WalletError "submit": Horizon rechazó la transacción; no se movió ningún fondo y la intención se puede cancelar.
+  - WalletError "pending" (con .hash): no sabemos si entró al ledger (red caída, tiempo agotado);
+    nunca se cancela, se concilia con el hash y el backend decide.
+*/
+export async function submitToTestnet(horizonUrl, signedXdr, networkPassphrase) {
+  const hash = await signedTxHash(signedXdr, networkPassphrase);
+  const pending = () => {
+    const error = new WalletError(
+      "pending",
+      "Stellar Testnet no respondió a tiempo. Verificaremos si tu transacción entró.",
+    );
+    error.hash = hash;
+    return error;
+  };
   let response;
   try {
     response = await fetch(horizonUrl.replace(/\/$/, "") + "/transactions", {
@@ -68,20 +90,16 @@ export async function submitToTestnet(horizonUrl, signedXdr) {
       body: new URLSearchParams({ tx: signedXdr }),
     });
   } catch {
-    throw new WalletError(
-      "submit",
-      "No pudimos conectar con Stellar Testnet. Revisa tu conexión y vuelve a intentar.",
-    );
+    throw pending();
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.hash) {
-    const code = data.extras?.result_codes?.transaction;
+  if (response.ok) return data.hash ?? hash;
+  const code = data.extras?.result_codes?.transaction;
+  // 400 con códigos de resultado es un rechazo definitivo; 5xx o 504 dejan el resultado en duda
+  if (response.status === 400 && code)
     throw new WalletError(
       "submit",
-      "Stellar Testnet rechazó la transacción" +
-        (code ? " (" + code + ")" : "") +
-        ". No se movió ningún fondo.",
+      "Stellar Testnet rechazó la transacción (" + code + "). No se movió ningún fondo.",
     );
-  }
-  return data.hash;
+  throw pending();
 }

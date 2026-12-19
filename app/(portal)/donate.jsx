@@ -38,7 +38,12 @@ const stepText = {
   done: "Aporte registrado. Abriendo tu comprobante…",
 };
 
-export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
+// La conciliación puede responder "submitted" mientras Testnet incluye la transacción: se consulta de nuevo.
+const CONFIRM_TRIES = 6;
+const CONFIRM_WAIT_MS = 2500;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export default function DonateForm({ campaign, asset, horizonUrl, simulated }) {
   const [amount, setAmount] = useState("");
   const [channel, setChannel] = useState("DirectToOrg");
   const [legalName, setLegalName] = useState("");
@@ -51,6 +56,8 @@ export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
   const router = useRouter();
   const busy = useRef(false);
   const reviewRef = useRef(null);
+  // una clave por revisión: si el mismo aporte se prepara dos veces, el backend devuelve la misma intención
+  const idempotencyKey = useRef(null);
 
   const via = channel === "ViaFoundation";
   const amountCop = Number(amount);
@@ -69,25 +76,46 @@ export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
       router.push("/login?project=" + campaign.id);
       throw new Error("Tu sesión terminó. Ingresa de nuevo para continuar.");
     }
-    if (!response.ok)
-      throw new Error(data.message ?? "Servicio temporalmente no disponible.");
+    if (!response.ok) {
+      const error = new Error(
+        data.message ?? "Servicio temporalmente no disponible.",
+      );
+      error.status = response.status;
+      throw error;
+    }
     return data;
   };
 
   const finish = (data) => {
     setStep("done");
-    const receiptId = data.receipt_id ?? data.id;
-    router.push("/dashboard/donor/donations/" + receiptId);
+    router.push("/dashboard/donor/donations/" + data.id);
   };
 
   const confirm = async (intentId, txHash) => {
     setStep("confirming");
+    setPending(null);
     try {
-      finish(
-        await post({ intent_id: intentId, status: "confirmed", tx_hash: txHash }),
-      );
+      for (let attempt = 1; attempt <= CONFIRM_TRIES; attempt += 1) {
+        const data = await post({
+          intent_id: intentId,
+          status: "confirmed",
+          tx_hash: txHash,
+        });
+        if (data.status === "confirmed" && data.id) return finish(data);
+        if (attempt < CONFIRM_TRIES) await wait(CONFIRM_WAIT_MS);
+      }
+      // sigue "submitted": Testnet aún no incluye la transacción
+      setPending({ intentId, txHash });
+      setMessage("");
+      setStep("unconfirmed");
     } catch (error) {
-      // la transacción ya está en Testnet: se conserva el hash para reintentar la conciliación
+      if (error.status >= 400 && error.status < 500 && error.status !== 429) {
+        // respuesta definitiva del backend (transacción fallida, intención caducada…): reintentar no cambia nada
+        setMessage(error.message);
+        setStep("error");
+        return;
+      }
+      // red o servicio caído: la transacción puede estar en Testnet, se conserva el hash para reintentar
       setPending({ intentId, txHash });
       setMessage(error.message);
       setStep("unconfirmed");
@@ -104,6 +132,7 @@ export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
         donation_channel: channel,
         amount_cop: amountCop,
         ...(via ? { donor_legal_name: legalName, donor_id_doc: idDoc } : {}),
+        ...(simulated ? {} : { idempotency_key: idempotencyKey.current }),
       });
       if (!data.unsigned_xdr || !data.intent_id) return finish(data); // demo: aporte simulado
 
@@ -127,14 +156,22 @@ export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
       setStep("submitting");
       let txHash;
       try {
-        txHash = await submitToTestnet(horizonUrl, signed);
+        txHash = await submitToTestnet(
+          horizonUrl,
+          signed,
+          data.network_passphrase,
+        );
       } catch (error) {
-        await post({
-          intent_id: data.intent_id,
-          status: "cancelled",
-          reason: "submit_failed",
-        }).catch(() => {});
-        throw error;
+        // resultado en duda: no se cancela, se concilia con el hash calculado
+        if (error.kind === "pending") txHash = error.hash;
+        else {
+          await post({
+            intent_id: data.intent_id,
+            status: "cancelled",
+            reason: "submit_failed",
+          }).catch(() => {});
+          throw error;
+        }
       }
       await confirm(data.intent_id, txHash);
     } catch (error) {
@@ -164,6 +201,8 @@ export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
     event.preventDefault();
     setStep("review");
     setMessage("");
+    setPending(null);
+    idempotencyKey.current = crypto.randomUUID();
     setOpen(true);
   };
 
@@ -265,7 +304,7 @@ export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
             </div>
           </dl>
           <p className="type-body-sm text-text-muted">
-            {demo
+            {simulated
               ? "Demo local: no se abre Varial y el aporte queda simulado, sin fondos reales."
               : "Firmarás en Varial Wallet sobre Stellar Testnet. Renova nunca ve tu clave."}
           </p>
@@ -284,9 +323,9 @@ export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
             )}
             {step === "unconfirmed" && pending && (
               <p className="type-body-md break-all">
-                Tu transacción ya está en Testnet ({pending.txHash}), pero Renova
-                aún no la confirma. Reintenta la confirmación: no se cobrará dos
-                veces.
+                Enviaste la transacción {pending.txHash} a Stellar Testnet, pero
+                todavía no podemos confirmarla. Espera unos segundos y reintenta:
+                no se cobrará dos veces.
               </p>
             )}
           </div>
@@ -315,7 +354,7 @@ export default function DonateForm({ campaign, asset, horizonUrl, demo }) {
                   ? "Procesando…"
                   : step === "cancelled" || step === "error"
                     ? "Intentar de nuevo"
-                    : demo
+                    : simulated
                       ? "Confirmar aporte simulado"
                       : "Firmar en Varial"}
               </Button>
