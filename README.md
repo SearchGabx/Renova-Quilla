@@ -2,6 +2,19 @@
 
 Aplicación de proyectos comunitarios para Reciclando Sonrisas. El [spec del MVP](docs/SPEC.md) relaciona las vistas, los permisos, los endpoints y los [16 issues del equipo](https://github.com/SearchGabx/Renova-Quilla/issues?q=is%3Aissue+sort%3Acreated-asc).
 
+## Documentación
+
+| Archivo | Contenido |
+| :--- | :--- |
+| [CONTEXT.md](./CONTEXT.md) | Bitácora viva: dónde quedamos, bloqueos actuales y próximo paso |
+| [CHANGELOG.md](./CHANGELOG.md) | Historial corto de hitos y PRs completados |
+| [docs/PRD.md](./docs/PRD.md) | Requerimientos de producto, actores, casos de uso y alcance |
+| [docs/SDD.md](./docs/SDD.md) | Arquitectura, módulos, modelo de datos y seguridad |
+| [docs/ROADMAP.md](./docs/ROADMAP.md) | Fases del proyecto y tareas grandes hacia Testnet y producción |
+| [docs/SPEC.md](./docs/SPEC.md) | Especificación del MVP, endpoints y secuencia de los 16 issues |
+| [docs/DB-SESSION.md](./docs/DB-SESSION.md) | Base de datos, sesiones JWT, rate limit y contrato de errores |
+| [docs/STELLAR_INTEGRATION.md](./docs/STELLAR_INTEGRATION.md) | Stellar Testnet, Varial Wallet, `renova_badge` y Trustless Work |
+
 ## Ejecutar la demo
 
 Usa Node.js 22.9 o superior, npm y una base PostgreSQL vacía dedicada a la demo. Con un servidor local activo y permisos de creación puedes preparar la base con `createdb renova`.
