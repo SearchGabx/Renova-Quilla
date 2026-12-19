@@ -18,7 +18,7 @@ npm run db:seed
 npm run dev
 ```
 
-Abre [Renova](http://localhost:3000) o el [catálogo de Quilla Design](http://localhost:3000/docs) en desarrollo. `npm run db:seed` crea el esquema y los ejemplos. Se puede repetir y conserva las cuentas existentes. Para crear solo las tablas y vistas ejecuta `npm run db:setup`.
+Abre [Renova](http://localhost:3000) o el [catálogo de Quilla Design](http://localhost:3000/docs) en desarrollo. `npm run db:seed` aplica las migraciones y carga los ejemplos. Se puede repetir y conserva las cuentas existentes. Para aplicar solo las migraciones ejecuta `npm run db:setup`.
 
 | Cuenta local | Recorrido |
 | --- | --- |
@@ -31,7 +31,7 @@ Las tres cuentas usan la contraseña configurada al sembrar. Para probar la acad
 
 ## Qué permite comprobar la demo
 
-- Sesión JWT en cookie del mismo origen, autorización por rol y titularidad, persistencia PostgreSQL y auditoría. El administrador se crea mediante el script de datos, fuera del formulario de registro.
+- Sesión JWT en cookie del mismo origen, autorización por rol y titularidad, persistencia PostgreSQL y auditoría. El script de datos incluye una cuenta administradora de demo. Para crear cuentas administradoras de forma privada usa `npm run db:admin`.
 - Donación directa o mediante la fundación. El segundo canal queda pendiente hasta que tesorería traslada el aporte. Los saldos se expresan en pesos colombianos enteros.
 - Soporte privado de texto ficticio, confirmación de privacidad, hash con nonce y XML generado para un concepto sin impuestos. El administrador valida el último XML y solo puede liberar un hito con saldo suficiente. La disputa queda pendiente del árbitro.
 - Las rutas de informes con sufijo `.pdf` y el comprobante devuelven HTML imprimible. El navegador permite guardarlo como PDF.
@@ -41,5 +41,5 @@ Usa datos ficticios. Las credenciales, el escrow, la asociación de wallet y las
 ## Desarrollo
 
 - `app/(portal)/` contiene las vistas y formularios. Importa los componentes de [Quilla Design](quilla-design/README.md) mediante `@quilla-design/`.
-- `app/api/v1/` contiene los Route Handlers. Las consultas y transacciones compartidas están en `lib/server/`. El esquema inicial está en [db/schema.sql](db/schema.sql).
+- `app/api/v1/` contiene los Route Handlers. Las consultas y transacciones compartidas están en `lib/server/`. El esquema inicial, el alta privada y las pruebas de sesión se documentan en la [guía de base de datos y sesión](docs/DB-SESSION.md).
 - Ejecuta `npm run lint` y `npm run build` antes de enviar cambios. Si cambias la semilla de color en `quilla-design/theme/palette.js`, regenera la paleta con `npm run theme`.
