@@ -48,3 +48,14 @@ npm run dev -- --hostname 127.0.0.1 --port 3147
 ```
 
 En otra terminal, ejecuta `npm run test:issue-1`. Si vuelves a correrlo varias veces en una ventana de 15 minutos, usa una base de prueba nueva o espera a que se reinicie el límite por origen. Ejecuta `npm run lint` y `npm run build` para verificar el resto del proyecto.
+
+## Verificación del issue #5
+
+Reutiliza la misma base preparada de la sección anterior (con `db:seed`, que provisiona `admin@renova.test` con `DEMO_PASSWORD`). La prueba ejercita las tres claves únicas de curso, el entregable obligatorio, los reenvíos, la aprobación concurrente, el aislamiento entre organizaciones y el bloqueo de la emisión con 2 de 3 cursos aprobados.
+
+```bash
+npm run db:seed
+npm run dev -- --hostname 127.0.0.1 --port 3147
+```
+
+En otra terminal, ejecuta `npm run test:issue-5`. El script lee `DEMO_PASSWORD` de `.env.local` para iniciar sesión como administrador. Verifica que una sola entrada de `AuditLog` acompaña cada transición y que la nota no incluye datos personales del entregable.
