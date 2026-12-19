@@ -150,6 +150,9 @@
 .portal details[open] > summary {
   margin-bottom: 1rem;
 }
+.portal .dashboard-shell {
+  min-height: 100dvh;
+}
 .portal .tabs {
   display: flex;
   flex-wrap: wrap;

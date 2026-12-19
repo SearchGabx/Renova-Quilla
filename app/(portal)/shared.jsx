@@ -26,7 +26,12 @@ export function Balance({ item }) {
 }
 
 export function ProjectList({ items, base = "/projects/" }) {
-  if (!items.length) return <p>No hay proyectos disponibles.</p>;
+  if (!items.length)
+    return (
+      <div className="panel">
+        <p className="type-body-md text-text-muted">No hay proyectos disponibles.</p>
+      </div>
+    );
   const symbols = {
     Cultura: "music_note",
     Ambiente: "eco",

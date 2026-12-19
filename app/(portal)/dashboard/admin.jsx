@@ -12,6 +12,17 @@ import { cop } from "@/lib/navigation";
 import { courses } from "./organization";
 import { Action } from "../forms";
 import { statusName } from "../shared";
+import Text from "@quilla-design/ui/Text";
+
+function EmptyState({ children }) {
+  return (
+    <div className="panel">
+      <Text variant="body-md" tone="muted">
+        {children}
+      </Text>
+    </div>
+  );
+}
 
 async function OrganizationReview({ org, user }) {
   const list = await modules({ user, params: { orgId: org.id } });
@@ -116,7 +127,7 @@ export default async function Admin({ user, page }) {
         <OrganizationReview key={org.id} org={org} user={user} />
       ))
     ) : (
-      <p>Sin organizaciones registradas.</p>
+      <EmptyState>Sin organizaciones registradas.</EmptyState>
     );
   }
   if (page === "milestones") {
@@ -126,7 +137,7 @@ export default async function Admin({ user, page }) {
     return queue.length ? (
       queue.map((item) => <Review key={item.id} item={item} user={user} />)
     ) : (
-      <p>No hay entregas para revisar.</p>
+      <EmptyState>No hay entregas para revisar.</EmptyState>
     );
   }
   if (page === "treasury") {
@@ -135,7 +146,7 @@ export default async function Admin({ user, page }) {
     return (
       <>
         <h2>Aportes</h2>
-        {!payments.length && <p>Aún no hay aportes.</p>}
+        {!payments.length && <EmptyState>Aún no hay aportes.</EmptyState>}
         {payments.map((d) => (
           <div key={d.id} className="panel row">
             <div>
@@ -174,7 +185,7 @@ export default async function Admin({ user, page }) {
       <a className="inline-link" href="/api/v1/admin/reports/private.pdf">
         Informe privado imprimible
       </a>
-      {!entries.length && <p>Sin eventos registrados.</p>}
+      {!entries.length && <EmptyState>Sin eventos registrados.</EmptyState>}
       {entries.map((e) => (
         <div key={e.id} className="row panel">
           <strong>

@@ -13,7 +13,11 @@ export default function LogoutModal({ open, onClose, triggerRef, animation, onLo
     // Handlers
     const handleLogout = async () => {
         const loggedOut = await run(async () => {
-            const response = await fetch('/api/v1/auth/logout', { method: 'POST' });
+            const response = await fetch('/api/v1/auth/logout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}',
+            });
             // fetch no lanza con 4xx/5xx: se lanza a mano
             if (!response.ok) throw new Error();
         });
