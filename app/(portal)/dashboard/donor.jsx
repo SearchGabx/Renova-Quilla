@@ -4,19 +4,43 @@ import { donations, receipt } from "@/lib/server/donations";
 import { projects, project } from "@/lib/server/projects";
 import { cop } from "@/lib/navigation";
 import { Balance, ProjectList, statusName } from "../shared";
-import { Donate } from "../forms";
+import { demo } from "@/lib/server/db";
+import { getStellarConfig } from "@/lib/server/stellar/index.js";
+import DonateForm from "../donate";
 
 export default async function Donor({ user, page, id }) {
   if (page === "donate") {
-    const item = await project({ params: { campaignId: id } });
+    const item = await project({ params: { campaignId: id } }).catch(
+      (error) => {
+        if (error.status === 404) notFound();
+        throw error;
+      },
+    );
+    const { horizonUrl, asset } = getStellarConfig();
     return (
       <section className="stack panel max-w-reading">
+        <Link
+          className="inline-link self-start"
+          href={"/projects/" + item.id}
+        >
+          {item.organization}
+        </Link>
         <h2>{item.title}</h2>
         <Balance item={item} />
         {item.status === "Active" ? (
-          <Donate id={id} />
+          <DonateForm
+            campaign={{
+              id: item.id,
+              title: item.title,
+              goal_cop: item.goal_cop,
+              raised: item.raised,
+            }}
+            asset={{ code: asset.code, copPerToken: asset.copPerToken }}
+            horizonUrl={horizonUrl}
+            demo={demo}
+          />
         ) : (
-          <p>Esta campaña está cerrada.</p>
+          <p>Esta campaña está cerrada y ya no recibe aportes.</p>
         )}
       </section>
     );
