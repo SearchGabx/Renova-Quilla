@@ -143,6 +143,53 @@ export function ProjectCard({ item, href }) {
   );
 }
 
+/*
+  Recorrido del aporte. DirectToOrg fondea el escrow de una vez; ViaFoundation pasa por la cuenta puente
+  (Recibido en Fundación) y solo suma al proyecto cuando tesorería lo traslada (Protegido en escrow).
+*/
+export function BridgeSteps({ channel, status }) {
+  const funded = status === "EscrowFunded";
+  const steps =
+    channel === "ViaFoundation"
+      ? [
+          ["Recibido en Fundación", "La cuenta puente de Reciclando Sonrisas recibió el aporte.", true],
+          [
+            "Protegido en escrow",
+            funded
+              ? "La Fundación trasladó el aporte al escrow del proyecto."
+              : "Pendiente: la Fundación aún no traslada el aporte al escrow.",
+            funded,
+          ],
+        ]
+      : [
+          [
+            "Protegido en escrow",
+            funded
+              ? "El aporte llegó directo al escrow del proyecto."
+              : "Pendiente de confirmación en Stellar Testnet.",
+            funded,
+          ],
+        ];
+  return (
+    <ol className="stack" aria-label="Estado del aporte">
+      {steps.map(([title, detail, done]) => (
+        <li key={title} className="flex items-start gap-group">
+          <span className={done ? "text-primary" : "text-text-muted"}>
+            <Icon name={done ? "check_circle" : "radio_button_unchecked"} />
+          </span>
+          <span className="stack gap-tight">
+            <strong className="type-title-sm">
+              {title}
+              <span className="sr-only">{done ? " (completado)" : " (pendiente)"}</span>
+            </strong>
+            <span className="type-body-sm text-text-muted">{detail}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 // Estado de carga de las páginas públicas (Loading ya trae role="status").
 export function PageLoading() {
   return (
