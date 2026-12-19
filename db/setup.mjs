@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 
@@ -82,9 +83,36 @@ async function seed() {
 await db.connect();
 try {
   await db.query("BEGIN");
-  await db.query(
-    await readFile(new URL("schema.sql", import.meta.url), "utf8"),
+  await db.query("SELECT pg_advisory_xact_lock(302441, 1)");
+  await db.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version text PRIMARY KEY,
+    checksum text NOT NULL,
+    applied_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  const applied = new Map(
+    (
+      await db.query("SELECT version, checksum FROM schema_migrations")
+    ).rows.map(({ version, checksum }) => [version, checksum]),
   );
+  const directory = new URL("migrations/", import.meta.url);
+  const files = (await readdir(directory))
+    .filter((file) => /^\d{3}_.+\.sql$/.test(file))
+    .sort();
+  for (const file of files) {
+    const sql = await readFile(new URL(file, directory), "utf8");
+    const checksum = createHash("sha256").update(sql).digest("hex");
+    if (applied.has(file)) {
+      if (applied.get(file) !== checksum)
+        throw new Error(`Cambió la migración aplicada ${file}.`);
+      continue;
+    }
+    await db.query(sql);
+    await db.query(
+      "INSERT INTO schema_migrations(version, checksum) VALUES ($1, $2)",
+      [file, checksum],
+    );
+    console.log(`Aplicada ${file}`);
+  }
   if (process.argv.includes("--seed")) await seed();
   await db.query("COMMIT");
   console.log("Base de Renova preparada.");
