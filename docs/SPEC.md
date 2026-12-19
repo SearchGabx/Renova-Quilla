@@ -1,169 +1,230 @@
-# RENOVA · Bloque Solidario
+# Renova · Bloque Solidario
 
-Barranquilla · QuillaBlocks × Reciclando Sonrisas · 19 de diciembre de 2026
+Especificación funcional y técnica del MVP de QuillaBlocks y la Fundación Reciclando Sonrisas en Barranquilla.
 
-El donante elige un proyecto comunitario. Reciclando Sonrisas capacita a las organizaciones y revisa cada desembolso. El visitante puede comprobar cuánto llegó al proyecto y cuánto se liberó sin acceder a la documentación privada.
+Renova conecta donantes con proyectos comunitarios. La fundación capacita a las organizaciones, revisa sus soportes y autoriza los desembolsos por hitos. Cualquier visitante puede consultar el avance, los montos fondeados y liberados y las referencias públicas de Testnet cuando existen. La fundación conserva la documentación privada y la trazabilidad de sus decisiones.
 
-## Primera iteración
+## Alcance y modos de operación
 
-Next.js App Router sirve las vistas y los Route Handlers de /api/v1. PostgreSQL guarda cuentas, cursos, campañas, hitos, recibos, soportes y auditoría. Las páginas leen los mismos servicios de servidor que la API. El navegador envía mutaciones al mismo origen. JWT en cookie HttpOnly, contraseñas con bcrypt y rol verificado en servidor. Registro abierto a org y donor. El administrador se provisiona fuera del registro. El acceso es inmediato, sin enlace por correo.
+| Modo | Comportamiento |
+| --- | --- |
+| Demo local | Con `RENOVA_DEMO=true` y sin contratos configurados, los recorridos usan PostgreSQL y fondos ficticios. Se pueden simular credenciales, campañas, aportes, traslados y liberaciones. Los aportes simulados quedan marcados y carecen de transacción en Testnet. |
+| Stellar Testnet | Los flujos de integración usan Varial Wallet para firmar, Soroban para comprobar la credencial y Trustless Work para operar escrows por hitos. Requieren cuentas de prueba, un contrato de credencial inicializado y configuración de Trustless Work. Los atajos de demo se desactivan con `RENOVA_DEMO=false`. |
 
-La demo local permite ensayar los cambios de estado sin wallet ni fondos, con datos ficticios. La emisión local y el fondeo simulado quedan identificados como tales. Las firmas, contratos, conciliación de Testnet y certificados fiscales corresponden a los issues de integración. Se excluyen mainnet, cambio bancario real y KYC automatizado.
+El alcance termina en Testnet. Mainnet, el cambio bancario real, el KYC automatizado y la expedición fiscal oficial quedan fuera del MVP. La disponibilidad de cada flujo depende de la configuración de los servicios que utiliza. [Guía de integración Stellar](STELLAR_INTEGRATION.md)
 
-## Maquetado y propiedad
+## Actores y pantallas
 
-| Responsable | Área y composición inicial | Componentes de Quilla Design |
+| Actor | Rutas | Qué puede hacer |
 | --- | --- | --- |
-| Gabriel · @SearchGabx | Portada con impacto agregado y proyectos. Directorios, detalle, acceso y panel del donante con monto, canal, historial y comprobante. | Text, Icon, Input, PasswordField, Button, FormError, Toast |
-| Turriago · @turriago | Navegación por rol y vista de tareas. Organización con academia, perfil y proyectos. Fundación con entregas, hitos, tesorería y auditoría. | Navbar, Modal, Input, Select, Button, ThemeModal, Toast |
-| Danel · @danelmott | PostgreSQL, sesiones, permisos, auditoría, validación privada y reportes. | Contratos de datos y errores para ambos paneles |
-| Sebastián · @jugotoptea-a11y | Wallet, Soroban, Trustless Work, conciliación y reintentos. | Estados de firma y trazabilidad para los cuatro recorridos |
+| Visitante | `/`, `/projects`, `/projects/[campaignId]` | Ver cifras agregadas, explorar por categoría, consultar presupuesto, saldo, hitos y referencias públicas. Puede iniciar el acceso desde una campaña activa. |
+| Visitante | `/organizations`, `/organizations/[orgId]` | Ver organizaciones con credencial emitida, su estado y proyectos publicados. Un perfil revocado sigue visible. |
+| Visitante | `/login`, `/register` | Entrar con correo y contraseña o crear una cuenta `org` o `donor`. El acceso conserva la campaña elegida para el donante. |
+| Organización | `/dashboard/org/profile`, `/dashboard/org/academy` | Ver el estado del RUT y de la Credencial RENOVA, vincular la wallet y enviar los tres entregables. |
+| Organización | `/dashboard/org/projects`, `/dashboard/org/projects/[campaignId]` | Crear una campaña con credencial activa y gestionar sus hitos, evidencias, XML y disputas. |
+| Donante | `/dashboard/donor/donate/[campaignId]` | Elegir monto y canal. En Testnet, vincular la wallet, firmar con Varial y confirmar el aporte. |
+| Donante | `/dashboard/donor/donations`, `/dashboard/donor/donations/[receiptId]`, `/dashboard/donor/impact` | Consultar sus aportes, abrir el comprobante y seguir los proyectos publicados cuyos aportes llegaron al escrow. |
+| Fundación | `/dashboard/admin/organizations`, `/dashboard/admin/milestones` | Revisar cursos y credenciales, consultar evidencias, revisar XML y aprobar, liberar o rechazar hitos. |
+| Fundación | `/dashboard/admin/treasury`, `/dashboard/admin/audit` | Filtrar aportes por canal y estado, efectuar traslados, consultar liquidez, cancelar campañas y abrir la auditoría y el informe privado. |
 
-Usar el alias @quilla-design/ y el catálogo /docs en desarrollo. Mantener las clases de tipografía, superficie, color y espaciado del tema. Las acciones requieren etiqueta legible, foco por teclado, bloqueo mientras se envían y error recuperable. Comprobar anchos de 360 y 1280 px y los dos modos de color. En móvil, apilar paneles y permitir desplazamiento horizontal en menús largos.
+Las rutas `/dashboard/[role]` redirigen a la primera sección del rol correspondiente. El servidor exige una sesión y verifica el rol de la ruta y la titularidad de los recursos privados. El alta de administradores se hace por CLI. [Navegación por rol](../lib/navigation.js) · [Entrada del panel](<../app/(portal)/dashboard/[role]/[[...section]]/page.jsx>)
 
-## Secuencia de entrega
+## Reglas del producto
 
-Cada fila corresponde a un issue del repositorio. El orden indica prioridad. Quienes tengan las dependencias resueltas pueden trabajar en paralelo. Cada entrega debe incluir prueba reproducible, revisión del contrato, lint y build.
+### Academia y Credencial RENOVA
 
-| Orden | Responsable | Trabajo | Depende de |
+- El registro de una organización crea su perfil y tres módulos `pending`. Las claves son `marketing` (Marketing digital), `proyectos` (Formulación de proyectos) y `contabilidad` (Contabilidad).
+- El titular envía `mock_deliverable` y el módulo pasa a `completed`. La fundación aprueba y lo lleva a `approved`. Cada transición válida se registra en auditoría dentro de la misma transacción.
+- La credencial pasa de `None` o `Revoked` a `Active` con los tres cursos aprobados. Revocarla bloquea campañas nuevas y conserva el historial.
+- En Testnet, la fundación firma la emisión o revocación en `renova_badge`. La API consulta `has_active_badge` y reconcilia el estado local. Antes de crear un escrow se exige una credencial local activa y se vuelve a verificar en Soroban. Una credencial inactiva o una consulta fallida detiene la creación.
+
+[Servicios de organizaciones](../lib/server/projects.js) · [Integración de credenciales](../lib/server/stellar/badge.js) · [Contrato Soroban](../contracts/renova_badge/src/lib.rs)
+
+### Campañas, escrows y saldos
+
+- La organización envía `title`, `category`, `public_summary`, `goal_cop`, entre 1 y 20 `milestones` con `title` y `amount_cop`, y opcionalmente `description`. Los montos de entrada son COP enteros positivos, de hasta 2.000.000.000 por campo. La suma de los hitos debe coincidir con la meta.
+- El UUID de la campaña identifica el `engagement_id`. La organización es `serviceProvider` del escrow. El árbitro se configura aparte de plataforma, aprobador y firmante de liberación. Aprobación y liberación tienen cuentas configurables por separado.
+- El despliegue de Testnet deja el escrow `pending` hasta conciliar el hash y verificar el escrow correspondiente. El directorio y el detalle público ocultan las campañas pendientes. El listado también omite las canceladas, que siguen consultables por su URL de detalle.
+- `raised` suma los recibos `EscrowFunded`. `released` suma el presupuesto de los hitos `Released`. El saldo local es `raised - released`. El endpoint de escrow devuelve aparte los aportes pendientes en fundación y, cuando hay integración, informa el saldo de Trustless Work y la diferencia con PostgreSQL.
+- La fundación puede cancelar una campaña activa. La demo admite campañas sin aportes. En Testnet, si queda saldo bloqueado, el flujo prepara una disputa de campaña y una resolución de reembolso. El plan asigna aportes directos a la wallet del donante y aportes canalizados a la cuenta puente. Los aportes que siguen en el puente se registran como pendientes de devolución.
+
+[Esquema y vista de saldos](../db/migrations/001_initial_schema.sql) · [Despliegue, liquidez y cancelación](../lib/server/stellar/escrow.js)
+
+### Donaciones, tesorería y certificados
+
+| Canal | Estado al confirmar el aporte | Cuándo suma al recaudo | Referencia del QR |
 | --- | --- | --- | --- |
-| [01](https://github.com/SearchGabx/Renova-Quilla/issues/1) | @danelmott | Validar migración, datos de demo y contrato de sesión | Inicio |
-| [02](https://github.com/SearchGabx/Renova-Quilla/issues/2) | @jugotoptea-a11y | Preparar Stellar Testnet, Varial y cuentas de firma | Inicio |
-| [03](https://github.com/SearchGabx/Renova-Quilla/issues/3) | @SearchGabx | Afinar navegación pública, registro y acceso | Inicio |
-| [04](https://github.com/SearchGabx/Renova-Quilla/issues/4) | @turriago | Consolidar navegación de organización y fundación | Inicio |
-| [05](https://github.com/SearchGabx/Renova-Quilla/issues/5) | @danelmott | Cerrar la auditoría de cursos y permisos de revisión | 01 |
-| [06](https://github.com/SearchGabx/Renova-Quilla/issues/6) | @jugotoptea-a11y | Implementar renova_badge y comprobar la credencial en Testnet | 01, 02 |
-| [07](https://github.com/SearchGabx/Renova-Quilla/issues/7) | @turriago | Completar academia, perfil y revisión de credenciales | 04, 05, 06 |
-| [08](https://github.com/SearchGabx/Renova-Quilla/issues/8) | @SearchGabx | Conectar directorios públicos y detalle de impacto | 03, 06 |
-| [09](https://github.com/SearchGabx/Renova-Quilla/issues/9) | @jugotoptea-a11y | Desplegar escrows por hitos y consultar liquidez | 06 |
-| [10](https://github.com/SearchGabx/Renova-Quilla/issues/10) | @danelmott | Proteger soportes y validar cotizaciones y facturas XML | 05 |
-| [11](https://github.com/SearchGabx/Renova-Quilla/issues/11) | @turriago | Conectar creación de campaña y gestión de hitos | 07, 09, 10 |
-| [12](https://github.com/SearchGabx/Renova-Quilla/issues/12) | @jugotoptea-a11y | Conciliar aportes, cuenta puente y liberaciones | 09, 10 |
-| [13](https://github.com/SearchGabx/Renova-Quilla/issues/13) | @SearchGabx | Integrar firma de aportes en ambos canales | 08, 12 |
-| [14](https://github.com/SearchGabx/Renova-Quilla/issues/14) | @danelmott | Cerrar tesorería, comprobantes y reportes privados | 10, 12 |
-| [15](https://github.com/SearchGabx/Renova-Quilla/issues/15) | @SearchGabx | Completar historial, QR y seguimiento del donante | 13, 14 |
-| [16](https://github.com/SearchGabx/Renova-Quilla/issues/16) | @turriago | Conectar revisión, tesorería y auditoría de la fundación | 11, 14 |
+| `DirectToOrg` | `EscrowFunded` | Al confirmar el fondeo directo del escrow | `stellar_tx_hash` |
+| `ViaFoundation` | `ReceivedByFoundation` | Al confirmar el traslado de tesorería y pasar a `EscrowFunded` | `funding_tx_hash`, cuando se confirma el traslado |
 
-## Reglas de aceptación
+- Cada aporte exige una campaña activa y un monto que quepa en la meta restante. Para ese límite se consideran todos los recibos de la campaña, incluidos los pendientes en la fundación. En Testnet se exige vincular una wallet antes de preparar el aporte.
+- El canal puente requiere `donor_legal_name` y `donor_id_doc`, que se guardan cifrados. En Testnet la recepción y el traslado tienen hashes distintos. El traslado se concilia una sola vez.
+- Solo el titular y la fundación consultan el recibo y el documento imprimible. La fundación registra la validación fiscal manual de `ViaFoundation` por API. Se guarda el resultado, la fecha y el evento de auditoría.
+- El documento imprimible muestra un comprobante o, cuando el aporte es elegible y está validado, un certificado de donación. Los documentos simulados se identifican y llevan la leyenda «Sin validez fiscal». Cuando existe un QR, abre Stellar Expert Testnet y el documento advierte que compartirlo revela wallet, monto y hora.
+- El panel de impacto del donante usa las proyecciones públicas de los proyectos que apoyó con aportes fondeados. El informe privado toma saldos, hitos, estado de XML, aportes y auditoría de una sola instantánea de PostgreSQL. Incluye hasta 40 eventos recientes y totales de conciliación. El informe público muestra cifras por proyecto.
 
-1. La organización entrega marketing digital, formulación de proyectos y contabilidad. Cada módulo pasa de pending a completed y luego a approved por decisión de la fundación. Registrar actor interno, fecha, módulo y transición dentro de la misma transacción.
-2. Emitir la credencial únicamente con tres aprobaciones. En Testnet, el administrador firma grant_badge o revoke_badge en renova_badge. Consultar has_active_badge antes de desplegar cada escrow. El fallo de la consulta bloquea la creación. La revocación bloquea proyectos nuevos y conserva historial.
-3. Exigir COP enteros positivos y suma de hitos igual a la meta. El id de campaña identifica el engagementId. La organización es serviceProvider. El administrador aprueba y firma la liberación. Mantener configurables approver y releaseSigner aunque en la demo coincidan. Configurar disputeResolver y platformAddress por separado.
-4. DirectToOrg fondea el escrow directamente. ViaFoundation pasa por la cuenta puente. Solo EscrowFunded suma al recaudo. El segundo hash confirma el traslado. Cada operación firmada requiere intención única, firma en Varial, verificación en Testnet y conciliación idempotente antes de aplicar efectos locales. Nunca persistir claves de firma.
-5. Flujo del hito: Pending → Submitted → Approved → Released. También Submitted → Rejected con reason_code. Desde Rejected se admite corrección y nueva entrega o Disputed. Solo el árbitro resuelve a Approved o Rejected. Exigir raised ≥ released + amount_cop en cada liberación. Cancelación y reembolso operan sobre la campaña.
-6. Guardar soportes cifrados en PostgreSQL para la demo. Revisar privacidad antes de aceptar archivos y calcular SHA-256 de los bytes seguidos de un nonce aleatorio privado. Solo el hash sale a la cadena. Prohibir fotos de menores, nombres, documentos, archivos y XML en el contenido público. La revisión de archivos reales requiere el filtro y controles del issue 10.
-7. XML propio mínimo con tipo quote o invoice, NIT del proveedor, ítems, subtotal, total e identificadores de campaña e hito. Solo la organización emisora y la fundación consultan los XML. El administrador valida y registra la decisión. Acceso a recibos restringido al titular y la fundación. Auditoría solo para administración.
-8. El QR directo usa stellar_tx_hash. El QR del canal puente espera funding_tx_hash. Enlazar a Stellar Expert Testnet y avisar que compartir el QR revela wallet, monto y hora. La credencial de la organización y el certificado del donante son documentos distintos. Solo la fundación puede expedir el certificado fiscal del canal ViaFoundation tras revisión manual.
+[Servicios de donaciones](../lib/server/donations.js) · [Conciliación de aportes](../lib/server/stellar/donations-reconcile.js) · [Documentos e informes](../lib/server/extras.js)
 
-## Contrato objetivo de la API
+### Hitos, soportes y disputas
 
-Base `/api/v1`. La tabla conserva los métodos y rutas del brief. Los errores JSON incluyen `message` y `code`. El contrato de acceso documenta los estados HTTP, incluido `429` con `Retry-After`. La demo añade `POST /auth/logout`. Consulta las diferencias del prototipo en el README y los códigos en la [guía de base de datos y sesión](DB-SESSION.md#contrato-de-errores).
+```mermaid
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Submitted: Entregar soporte
+    Submitted --> Approved: Aprobar
+    Approved --> Released: Liberar
+    Submitted --> Rejected: Rechazar
+    Rejected --> Submitted: Corregir y reenviar
+    Rejected --> Disputed: Escalar
+    Disputed --> Approved: Resolución del árbitro
+    Disputed --> Rejected: Resolución del árbitro
+```
 
-### Público (sin sesión — landing general)
+- El titular envía texto o una imagen JPEG, PNG o WebP en base64 y declara `privacy_checked: true`. El servidor valida tamaño y formato y hace un filtro básico de datos personales en texto. La revisión de rostros y datos visibles en imágenes depende de la declaración de quien entrega. La evidencia se versiona, se cifra y se calcula `SHA-256(contenido + nonce)`. En Testnet se envía la huella a Trustless Work.
+- La cotización o factura usa un XML propio con tipo `quote` o `invoice`, NIT, ítems, subtotal, total, campaña e hito. El servidor comprueba la suma, los identificadores y el presupuesto, rechaza declaraciones de entidades y guarda el XML cifrado. El titular y la fundación pueden consultar la última versión. La fundación puede marcarla `valid` o `rejected` cuando está `pending`.
+- Para aprobar y liberar se exige que el último XML esté `valid` y que `raised ≥ released + amount_cop`. Testnet también comprueba liquidez en el escrow y usa una firma para aprobar y otra para liberar. La demo aplica ambos cambios en una transacción.
+- La fundación rechaza un hito `Submitted` con `reason_code` y actualiza el estado local. La organización puede corregirlo o escalarlo. En la demo la disputa queda en `Disputed`. La resolución en Testnet exige un administrador con la wallet del árbitro configurado y se concilia como `Approved` o `Rejected`.
 
-| Método | Endpoint | Descripción |
-| :---- | :---- | :---- |
-| `GET` | `/public/projects` | Listado de proyectos disponibles (meta, recaudado, liberado, estado). |
-| `GET` | `/public/projects/:campaignId` | Detalle público de un proyecto e hitos (sin PII, con hashes y enlaces a Testnet). |
-| `GET` | `/public/organizations` | Listado de organizaciones comunitarias participantes y estado de su **Credencial RENOVA**. |
-| `GET` | `/public/organizations/:orgId` | Perfil público de impacto de una organización. |
-| `GET` | `/public/reports/impact.pdf` | Informe público complementario (HTML/PDF, cero PII). |
+[Servicios de hitos](../lib/server/milestones.js) · [Validación de soportes](../lib/server/support.js) · [Conciliación de hitos](../lib/server/stellar/milestones-reconcile.js)
 
-### Autenticación y perfil (JWT con correo y contraseña)
+## Arquitectura
 
-| Método | Endpoint | Rol | Descripción |
-| :---- | :---- | :---- | :---- |
-| `POST` | `/auth/login` | Todos | Valida correo + contraseña (hash `bcrypt`/`argon2`) en PostgreSQL y retorna **JWT** (con `userId` y `role`: `admin` \| `org` \| `donor`). |
-| `POST` | `/auth/register` | `org`, `donor` | Registro con correo y contraseña en PostgreSQL. |
-| `GET` | `/me` | Autenticado | Perfil actual y `stellar_address` vinculada (validado por JWT). |
-| `PATCH` | `/me/wallet` | `admin`, `org`, `donor` | Vincula o actualiza la `stellar_address` pública conectada desde Varial Wallet. |
+| Área | Implementación |
+| --- | --- |
+| Aplicación | Next.js 16.5.3 con App Router, React 19.3.1, JavaScript/JSX y TypeScript. `next.config.ts` habilita Cache Components y prefetch parcial. |
+| Portal | `app/(portal)/` contiene las vistas públicas y por rol. Los componentes de servidor consultan servicios compartidos. Los formularios del navegador envían mutaciones al mismo origen. |
+| API y dominio | `app/api/v1/` define los Route Handlers. `lib/server/` concentra autenticación, reglas de negocio, transacciones, validación Zod y auditoría. |
+| Datos | PostgreSQL con `pg`. `db/migrations/` versiona el esquema. `db/setup.mjs` aplica el esquema y puede cargar la demo. |
+| Integraciones | `lib/server/stellar/` conecta el SDK de Stellar, Horizon, Soroban RPC y Trustless Work. En el navegador, Varial firma las transacciones preparadas. `contracts/renova_badge/` contiene el contrato de credencial en Rust. |
+| Diseño | `quilla-design/` reúne el tema, los componentes, modales, animaciones, gestos y accesibilidad de interacción. El portal importa por `@quilla-design/` y usa Tailwind CSS 4 y los estilos del tema. El catálogo `/docs` se habilita en desarrollo. |
 
-### Cursos mock y Credencial RENOVA
+Una operación firmada prepara una intención con `intent_id`, `unsigned_xdr`, `network_passphrase`, `signer_address` y vencimiento. El navegador firma y envía la transacción. Luego devuelve a la misma operación el `intent_id`, `status: "confirmed"` y `tx_hash`, o registra `status: "cancelled"` si se cancela la firma. La confirmación consulta Testnet y aplica los cambios locales al conciliar. Si la transacción sigue pendiente, la API puede devolver `submitted`. Repetir una confirmación ya conciliada con el mismo hash es idempotente. Algunas operaciones devuelven `next_phase` para la siguiente firma.
 
-| Método | Endpoint | Rol | Descripción |
-| :---- | :---- | :---- | :---- |
-| `GET` | `/orgs/:orgId/modules` | `org`, `admin` | Estado de los 3 cursos (`marketing`, `proyectos`, `contabilidad`). |
-| `POST` | `/orgs/:orgId/modules/:moduleKey/complete` | `org` | Marca curso como `completed` con entregable mock y registra en `AuditLog`. |
-| `PATCH` | `/admin/orgs/:orgId/modules/:moduleKey/approve` | `admin` | Aprueba el entregable (`approved`) y registra en `AuditLog`. |
-| `POST` | `/admin/orgs/:orgId/credential/grant` | `admin` | Valida 3/3 cursos `approved` y arma XDR para `grant_badge` (`renova_badge`). |
-| `POST` | `/admin/orgs/:orgId/credential/revoke` | `admin` | Arma XDR para `revoke_badge` y registra en `AuditLog`. |
-| `GET` | `/orgs/:orgId/credential` | Público / Auth | Consulta `has_active_badge` en Stellar Testnet. |
+Los montos on-chain usan un activo de prueba configurable, por defecto USDC Testnet con 7 decimales y una tasa fija de 4.000 COP por token. Las conversiones usan `BigInt` en stroops. Renova opera sin custodiar claves privadas de wallet.
 
-### Proyectos / Campañas y Escrows (Trustless Work API)
+[Configuración de Next.js](../next.config.ts) · [Quilla Design](../quilla-design/README.md) · [Contrato XDR e integración](STELLAR_INTEGRATION.md)
 
-| Método | Endpoint | Rol | Descripción |
-| :---- | :---- | :---- | :---- |
-| `POST` | `/projects` | `org` | Verifica `BadgeStatus::Active` y despliega escrow multi-hito en Trustless Work. |
-| `GET` | `/orgs/:orgId/projects` | `org`, `admin` | Lista los proyectos/campañas de una organización con estado interno y de escrow. |
-| `GET` | `/projects/:campaignId/escrow` | Público / Auth | Consulta estado actual del escrow y liquidez en Trustless Work. |
-| `POST` | `/projects/:campaignId/cancel` | `admin` | Cancela campaña/escrow y aplica política de reembolso en Trustless Work. |
+## Persistencia, acceso y privacidad
 
-### Hitos y Evidencia privada
+| Entidades | Qué guardan |
+| --- | --- |
+| `users`, `organizations`, `module_progress` | Cuenta, rol, wallet pública única, perfil, credencial y avance único por módulo. |
+| `campaigns`, `milestones`, `project_balances` | Plan, estados, identificadores de escrow, hashes de transacción y saldos calculados. |
+| `evidence_files`, `invoice_xml` | Versiones cifradas de soportes, huellas y estado de revisión. |
+| `donation_receipts` | Titular, campaña, canal, importe, estado, hashes, identidad fiscal cifrada y validación. |
+| `wallet_challenges`, `stellar_intents` | Retos de vinculación de un solo uso e intenciones para firma y conciliación. |
+| `audit_log`, `auth_rate_limits`, `schema_migrations` | Eventos internos, contadores de acceso y registro de migraciones por checksum. |
 
-| Método | Endpoint | Rol | Descripción |
-| :---- | :---- | :---- | :---- |
-| `POST` | `/projects/:campaignId/milestones/:milestoneId/evidence` | `org` | Sube imagen/comprobante privado, valida filtro obligatorio de rostros/PII, calcula `SHA-256(archivo + nonce)` y envía a Trustless Work. |
-| `POST` | `/admin/projects/:campaignId/milestones/:milestoneId/approve` | `admin` | Verifica liquidez, aprueba hito y libera fondos en Trustless Work. |
-| `POST` | `/admin/projects/:campaignId/milestones/:milestoneId/reject` | `admin` | Rechaza hito con `reason_code` y deja traza en `AuditLog`. |
-| `POST` | `/projects/:campaignId/milestones/:milestoneId/dispute` | `org` | Escala desacuerdo al `disputeResolver` en Trustless Work. |
-| `GET` | `/admin/projects/:campaignId/milestones/:milestoneId/evidence` | `admin` | URL firmada temporal para revisar evidencia privada. |
+Las migraciones `001` a `007` cubren esquema inicial, límites de autenticación, wallet e intenciones, credencial e historial de escrows, integridad de soportes, conciliación de hitos y validación fiscal. El instalador serializa las ejecuciones simultáneas con un bloqueo PostgreSQL.
 
-### Donaciones y Comprobante de donación con QR
+- La cookie `renova` contiene un JWT de ocho horas. Usa `HttpOnly`, `SameSite=Lax` y `Secure` en producción. El servidor contrasta el usuario y rol del token con PostgreSQL. Las contraseñas se guardan con bcrypt.
+- El acceso admite cinco intentos por correo y 60 por origen cada 15 minutos. El registro admite 30 por origen en esa ventana. `AUTH_TRUSTED_IP_HEADER` permite distinguir orígenes detrás de un proxy que controle dicho encabezado.
+- Los catálogos públicos seleccionan campos publicados y excluyen recibos, identidades, archivos y XML. La consulta pública específica de credencial puede devolver la dirección Stellar vinculada de la organización.
+- Una solicitud administrativa autorizada emite un enlace de evidencia firmado por diez minutos. La descarga se autoriza por posesión del enlace durante su vigencia y comprueba la integridad del archivo. La auditoría se consulta con rol `admin`.
 
-| Método | Endpoint | Rol | Descripción |
-| :---- | :---- | :---- | :---- |
-| `POST` | `/projects/:campaignId/donations` | `donor` | Crea registro de donación (`DirectToOrg` \| `ViaFoundation`) y arma XDR para firmar con Varial Wallet. |
-| `GET` | `/donations` | `donor`, `admin` | Filtra por `receipt_status`, `donation_channel` y `tax_validated` (`true` o `false`). El donante ve sus aportes y la fundación ve la bandeja global. |
-| `POST` | `/admin/donations/:receiptId/forward` | `admin` | Para `ViaFoundation`: envía fondos al escrow del proyecto y guarda `funding_tx_hash` (`EscrowFunded`). |
-| `PATCH` | `/admin/donations/:receiptId/tax` | `admin` | Registra la decisión de validación fiscal tras revisión manual de identidad para un aporte `ViaFoundation`. Guarda fecha y auditoría. |
-| `GET` | `/donations/:receiptId` | `donor`, `admin` | Datos del comprobante de donación (monto, estado, `tx_hash`, URL del QR a Testnet). |
-| `GET` | `/donations/:receiptId/certificate` | `donor`, `admin` | Documento imprimible del titular o de la fundación. El certificado fiscal requiere que el aporte `ViaFoundation` esté validado. Los documentos simulados llevan la leyenda «Sin validez fiscal». |
+[Migraciones](../db/migrations/) · [Guía de base de datos y sesión](DB-SESSION.md)
 
-### Auditoría y XML privado de cotizaciones/facturas (Admin + Org emisora)
+## Contrato de la API
 
-| Método | Endpoint | Rol | Descripción |
-| :---- | :---- | :---- | :---- |
-| `POST` | `/projects/:campaignId/milestones/:milestoneId/invoice-xml` | `org` | Sube o genera el XML de cotización/factura asociado al hito para validación de Reciclando Sonrisas. |
-| `GET` | `/projects/:campaignId/milestones/:milestoneId/invoice-xml` | `org` (titular), `admin` | Consulta/descarga el XML privado de cotización o factura y su `validation_status` (nunca público). |
-| `PATCH` | `/admin/projects/:campaignId/milestones/:milestoneId/invoice-xml` | `admin` | Marca el XML como `valid` o `rejected` y registra evento en `AuditLog`. |
-| `GET` | `/admin/audit-logs` | `admin` | Consulta `AuditLog` (IDs internos, sin PII pública). |
-| `GET` | `/admin/reports/private.pdf` | `admin` | Informe contable/ejecutivo complementario (PDF/HTML). |
+Todas las rutas de la tabla tienen prefijo `/api/v1`. Los identificadores con sufijo `Id` son UUID. Las mutaciones usan JSON cuando envían un cuerpo. Las respuestas JSON y los informes imprimibles usan `Cache-Control: private, no-store`.
 
----
+| Método | Ruta | Acceso | Resultado o datos de entrada |
+| --- | --- | --- | --- |
+| GET | `/public/projects` | Público | Campañas publicadas y saldos. |
+| GET | `/public/projects/:campaignId` | Público | Campaña, hitos, huellas de soporte y referencias de transacción. |
+| GET | `/public/organizations` | Público | Organizaciones con credencial emitida y conteo de proyectos. |
+| GET | `/public/organizations/:orgId` | Público | Perfil y estado local de la credencial. |
+| GET | `/public/reports/impact.pdf` | Público | Informe HTML imprimible por campaña. |
+| POST | `/auth/register` | Público | `email`, `password`, `role` y `name` para organización. Crea sesión. |
+| POST | `/auth/login` | Público | `email` y `password`. Devuelve identificador y rol con cookie de sesión. |
+| POST | `/auth/logout` | Público | Borra la cookie. |
+| GET | `/me` | Sesión | Perfil, rol, wallet y datos de organización cuando aplica. |
+| POST, PATCH | `/me/wallet` | Sesión | Crear reto, confirmar firma XDR o SEP-53, o cancelar. `PATCH` admite vinculación directa en demo. |
+| GET | `/orgs/:orgId/modules` | Titular o admin | Estado y entregables de los tres módulos. |
+| POST | `/orgs/:orgId/modules/:moduleKey/complete` | Titular | Envía `mock_deliverable`. |
+| PATCH | `/admin/orgs/:orgId/modules/:moduleKey/approve` | Admin | Aprueba un módulo entregado. |
+| GET | `/orgs/:orgId/credential` | Público | Estado local y verificación Soroban cuando está configurada. |
+| POST | `/admin/orgs/:orgId/credential/grant` | Admin | Emite la credencial o prepara y concilia la firma. |
+| POST | `/admin/orgs/:orgId/credential/revoke` | Admin | Revoca la credencial o prepara y concilia la firma. |
+| POST | `/projects` | Organización | Valida el plan y crea o despliega el escrow. Admite `idempotency_key`. |
+| GET | `/orgs/:orgId/projects` | Titular o admin | Campañas y saldos de la organización. |
+| GET | `/projects/:campaignId/escrow` | Público | Estado, hitos, liquidez, saldo puente y conciliación cuando aplica. |
+| POST | `/projects/:campaignId/cancel` | Admin | Cancela o prepara el flujo de reembolso por fases. |
+| POST | `/projects/:campaignId/milestones/:milestoneId/evidence` | Titular | Recibe `privacy_checked` y `text` o `file` con `mime_type` y `data`. |
+| GET | `/admin/projects/:campaignId/milestones/:milestoneId/evidence` | Admin | Metadatos de la última evidencia y URL de descarga firmada. |
+| GET | `/admin/evidence/:token` | Token firmado vigente | Evidencia descifrada en JSON como texto o imagen base64. |
+| POST | `/projects/:campaignId/milestones/:milestoneId/invoice-xml` | Titular, demo habilitada | Genera con `mode: "generate"` o recibe `xml` con `mode: "upload"`. |
+| GET | `/projects/:campaignId/milestones/:milestoneId/invoice-xml` | Titular o admin | Último XML privado y su estado de revisión. |
+| PATCH | `/admin/projects/:campaignId/milestones/:milestoneId/invoice-xml` | Admin, demo habilitada | Revisa la última versión mediante `id` y `validation_status`. |
+| POST | `/admin/projects/:campaignId/milestones/:milestoneId/approve` | Admin | Aprueba o libera por fases según el estado del hito. |
+| POST | `/admin/projects/:campaignId/milestones/:milestoneId/reject` | Admin | Rechaza con `reason_code`. |
+| POST | `/projects/:campaignId/milestones/:milestoneId/dispute` | Titular o admin árbitro | El titular escala. El árbitro usa `action: "resolve"` y `resolution`. |
+| POST | `/projects/:campaignId/donations` | Donante | Recibe `amount_cop`, `donation_channel` e identidad para el canal puente. |
+| GET | `/donations` | Donante o admin | Recibos propios o globales. Filtros `receipt_status`, `donation_channel` y `tax_validated`. |
+| POST | `/admin/donations/:receiptId/forward` | Admin | Traslada un aporte del puente a su escrow. En Testnet firma la cuenta puente. |
+| PATCH | `/admin/donations/:receiptId/tax` | Admin | Registra la validación manual de un aporte elegible con identidad. |
+| GET | `/donations/:receiptId` | Titular o admin | Recibo, referencias de transacción, QR e identidad fiscal cuando aplica. |
+| GET | `/donations/:receiptId/certificate` | Titular o admin | Comprobante o certificado HTML imprimible. |
+| GET | `/admin/audit-logs` | Admin | Eventos con actor, entidad, acción, fecha y metadatos. |
+| GET | `/admin/reports/private.pdf` | Admin | Informe HTML imprimible de ejecución y conciliación. |
 
-## Vistas objetivo por actor
+Los errores JSON incluyen `message` y `code`. El contrato usa `400` para entradas inválidas, `401` para falta de sesión o credenciales incorrectas, `403` para rol u origen denegado, `404` para recursos ausentes o fuera de titularidad, `409` para conflictos y `503` para servicios indisponibles. `429` devuelve `Retry-After`. El código normal de éxito JSON es `200`. Los informes con sufijo `.pdf` se guardan como PDF desde la opción Imprimir del navegador.
 
-### 1 Visitante público (sin sesión — rutas públicas)
+[Manejador común](../lib/server/api.js) · [Códigos de acceso](DB-SESSION.md#contrato-de-errores)
 
-| Módulo UI (Ruta Next.js) | Función en el recorrido | Endpoints REST | Datos / Estado on-chain |
-| :---- | :---- | :---- | :---- |
-| **Landing & Programa Renova** (`/`) | Explica el modelo de donaciones protegidas a proyectos comunitarios y muestra métricas agregadas de impacto. | `GET /public/projects`, `GET /public/organizations` | Lectura pública sin PII. |
-| **Directorio de proyectos** (`/projects` y `/projects/[campaignId]`) | Lista proyectos disponibles, barra de progreso, desglose de hitos, `evidence_hash` (`SHA-256`) y enlaces a Stellar Testnet. | `GET /public/projects`, `GET /public/projects/:campaignId`, `GET /projects/:campaignId/escrow` | `CampaignMetadata` + lectura de escrow en Trustless Work (cero PII, sin fotos ni XML). |
-| **Directorio de organizaciones** (`/organizations` y `/organizations/[orgId]`) | Muestra organizaciones comunitarias participantes con insignia verificable de **Credencial RENOVA** e informe público de impacto. | `GET /public/organizations`, `GET /public/organizations/:orgId`, `GET /orgs/:orgId/credential`, `GET /public/reports/impact.pdf` | `Organization` + simulación RPC `has_active_badge` en Soroban (`renova_badge`). |
-| **Acceso y Registro** (`/login`, `/register`) | Inicio de sesión o registro con correo y contraseña (`org` o `donor`). | `POST /auth/login`, `POST /auth/register` | `User` (emisión de JWT). |
+## Operación y pruebas
 
-### 2 Organización comunitaria (`role: org` — `/dashboard/org/*`)
+Para levantar la demo se necesita Node.js 22.9 o superior, npm y una base PostgreSQL dedicada. Configura `DATABASE_URL`, `JWT_SECRET` (al menos 32 caracteres), `PRIVATE_DATA_KEY` (64 caracteres hexadecimales) y `DEMO_PASSWORD` en `.env.local`. Usa valores distintos para la sesión y los datos privados. Conserva la clave de datos para volver a leer la evidencia, los XML y la identidad cifrados.
 
-| Módulo UI (Ruta Next.js) | Función en el recorrido | Endpoints REST | Datos / Estado on-chain |
-| :---- | :---- | :---- | :---- |
-| **Mi Perfil y Wallet** (`/dashboard/org/profile`) | Datos básicos (RUT), conexión con **Varial Wallet** y estado de su **Credencial RENOVA** (`None` \| `Active` \| `Revoked`). | `GET /me`, `PATCH /me/wallet`, `GET /orgs/:orgId/credential` | `User`, `Organization` + lectura `renova_badge`. |
-| **Academia Renova — 3 cursos mock** (`/dashboard/org/academy`) | Completa entregables cortos de *Marketing digital*, *Formulación de proyectos* y *Contabilidad* (progreso 0/3 → 3/3). | `GET /orgs/:orgId/modules`, `POST /orgs/:orgId/modules/:moduleKey/complete` | `ModuleProgress` (`pending` → `completed`) + `AuditLog`. |
-| **Mis Proyectos y Crear campaña** (`/dashboard/org/projects`) | Formulario bloqueado hasta tener `BadgeStatus::Active`; despliega proyecto multi-hito cuando la credencial está activa. | `GET /orgs/:orgId/projects`, `POST /projects`, `GET /projects/:campaignId/escrow` | `CampaignMetadata` + creación de escrow en Trustless Work (`serviceProvider`). |
-| **Gestión de hitos, Evidencia y XML** (`/dashboard/org/projects/[campaignId]`) | Sube evidencia privada (con check obligatorio de cero rostros/PII), adjunta/genera el **XML privado de cotización o factura**, revisa rechazos y escala disputas. | `POST .../evidence`, `POST .../invoice-xml`, `GET .../invoice-xml`, `POST .../dispute` | `EvidenceFile` (`SHA-256 + nonce`), `InvoiceXml`, `AuditLog` + `submit_evidence` / `dispute` en Trustless Work. |
+```bash
+npm ci
+cp .env.example .env.local
+# Configura .env.local y deja RENOVA_DEMO=true para la demo ficticia.
+npm run db:seed
+npm run dev
+```
 
-### 3 Donante — persona u organización externa (`role: donor` — `/dashboard/donor/*`)
+`db:seed` aplica las migraciones y carga tres campañas de ejemplo. Las cuentas `org@renova.test`, `donor@renova.test` y `admin@renova.test` usan la contraseña de la demo. `db:setup` aplica solo migraciones. `db:admin` da de alta un administrador leyendo la contraseña por entrada estándar. La app abre en `http://localhost:3000`.
 
-| Módulo UI (Ruta Next.js) | Función en el recorrido | Endpoints REST | Datos / Estado on-chain |
-| :---- | :---- | :---- | :---- |
-| **Explorar y Donar a proyectos** (`/dashboard/donor/donate/[campaignId]`) | Elige monto y canal hacia el proyecto: aporte directo (`DirectToOrg`) o canalizado vía Reciclando Sonrisas (`ViaFoundation`, con formulario fiscal). Firma en Varial Wallet. | `GET /public/projects/:campaignId`, `POST /projects/:campaignId/donations` | `DonationReceipt` + firma XDR con `@stellar/stellar-sdk` / Varial Wallet hacia escrow o cuenta puente. |
-| **Mis Aportes y Comprobante con QR** (`/dashboard/donor/donations` y `/dashboard/donor/donations/[receiptId]`) | Historial de aportes, tarjeta de donación (`Recibido en Fundación` → `Protegido en Escrow`), `tx_hash`, **QR a Stellar Testnet** y descarga de comprobante / **Certificado de Donación**. | `GET /donations`, `GET /donations/:receiptId`, `GET /donations/:receiptId/certificate` | `DonationReceipt` (`tax_eligible: true` solo en `ViaFoundation`) + enlace verificable en Stellar Testnet. |
-| **Seguimiento de impacto** (`/dashboard/donor/impact`) | Monitorea en tiempo real qué hitos se han aprobado y liberado en los proyectos que apoyó. | `GET /donations`, `GET /projects/:campaignId/escrow` | Estado live de hitos en Trustless Work. |
+| Verificación | Cobertura y requisitos |
+| --- | --- |
+| `npm test` | Pruebas del SDK, wallet, credencial, escrows y conciliación con dobles de PostgreSQL y servicios externos. |
+| `npm run test:issue-1` y `npm run test:issue-5` | Sesión, límites, aislamiento y academia. Requieren PostgreSQL y servidor local con datos ficticios. |
+| `npm run test:issue-10` y `npm run test:issue-14` | Evidencia, XML, titularidad, QR, comprobantes e informes. Requieren la misma infraestructura local. |
+| `npm run stellar:verify` y `npm run stellar:badge -- <ORG_PUBLIC_KEY>` | Comprueban configuración, conectividad y lectura de credencial con cuentas y servicios de Testnet. |
+| `cargo test --manifest-path contracts/renova_badge/Cargo.toml` | Pruebas del contrato Soroban. Requiere Rust y las dependencias del contrato. |
+| `npm run lint`, `npm run build` y `npm start` | Validación estática, compilación y arranque de la compilación. |
 
-### 4 Admin — Fundación Reciclando Sonrisas (`role: admin` — `/dashboard/admin/*`)
+Para revisar la interfaz, el criterio original usa pantallas de 360 y 1280 px, tema claro y oscuro, foco por teclado, etiquetas legibles y estados de carga y error. `npm run theme` regenera la paleta cuando se modifica su semilla de color.
 
-| Módulo UI (Ruta Next.js) | Función en el recorrido | Endpoints REST | Datos / Estado on-chain |
-| :---- | :---- | :---- | :---- |
-| **Capacitación y Credencial RENOVA** (`/dashboard/admin/organizations`) | Revisa y aprueba los 3 cursos mock (`approved`) por organización; habilita firma de emisión o revocación de la **Credencial RENOVA**. | `GET /orgs/:orgId/modules`, `PATCH /admin/orgs/:orgId/modules/:moduleKey/approve`, `POST /admin/orgs/:orgId/credential/grant`, `POST /admin/orgs/:orgId/credential/revoke` | `ModuleProgress`, `Organization`, `AuditLog` + `grant_badge` / `revoke_badge` en Soroban (`renova_badge`). |
-| **Revisión de hitos, Evidencia y XML** (`/dashboard/admin/milestones`) | Visor con URL firmada de imágenes/comprobantes privados, validación del **XML de cotizaciones/facturas**, chequeo de liquidez y botones de aprobar/liberar o rechazar con `reason_code`. | `GET /admin/.../evidence`, `GET .../invoice-xml`, `PATCH /admin/.../invoice-xml`, `POST /admin/.../approve`, `POST /admin/.../reject` | `EvidenceFile`, `InvoiceXml`, `AuditLog` + `approve` / `release` / `reject` en Trustless Work (`approver`, `releaseSigner`). |
-| **Tesorería puente (`ViaFoundation`) y Campañas** (`/dashboard/admin/treasury`) | Lista aportes `ReceivedByFoundation`, los transfiere al escrow del proyecto (`forward` → `funding_tx_hash`) o ejecuta cancelación/reembolso de campañas fallidas. | `GET /donations`, `POST /admin/donations/:receiptId/forward`, `POST /projects/:campaignId/cancel` | `DonationReceipt` (`EscrowFunded`), `AuditLog` + fondeo/reembolso en Trustless Work. |
-| **Auditoría contable e Informes** (`/dashboard/admin/audit`) | Consulta tabla completa de `AuditLog` (trazabilidad interna sin PII expuesta) y descarga el informe ejecutivo/contable privado. | `GET /admin/audit-logs`, `GET /admin/reports/private.pdf` | `AuditLog`, `DonationReceipt`, `InvoiceXml` + hashes verificables en Stellar Testnet. |
+[Variables de ejemplo](../.env.example) · [Guía de demo](../README.md#ejecutar-la-demo) · [Pruebas HTTP](DB-SESSION.md#verificación-del-issue-1) · [Despliegue en Testnet](STELLAR_INTEGRATION.md#6-credencial-renova-en-soroban-6--contractsrenova_badge)
+
+## Límites de la implementación actual
+
+- El formulario de XML y la decisión de revisión requieren `RENOVA_DEMO=true` en sus endpoints de escritura. El desbloqueo del recorrido completo de soportes con la demo desactivada requiere trabajo adicional.
+- El panel de tesorería muestra la identidad del canal puente, mientras que la validación fiscal está disponible por API. La resolución de disputas del árbitro también se expone por API. El rechazo de un hito registra una decisión local.
+- El perfil de organización muestra el estado de RUT. El repositorio no incluye un flujo de verificación de RUT ni detección automática de rostros en las imágenes.
+- El impacto del donante se calcula al cargar la vista desde los saldos locales. La lectura de liquidez en vivo está en el endpoint de escrow.
+
+## Plan de entrega original
+
+Los responsables y dependencias corresponden al plan del equipo. La tabla conserva los enlaces para consultar el historial de cada entrega.
+
+| Issue | Responsable | Entrega | Depende de |
+| --- | --- | --- | --- |
+| [01](https://github.com/SearchGabx/Renova-Quilla/issues/1) | @danelmott | Migraciones, demo y sesión | Inicio |
+| [02](https://github.com/SearchGabx/Renova-Quilla/issues/2) | @jugotoptea-a11y | Testnet, Varial y roles de firma | Inicio |
+| [03](https://github.com/SearchGabx/Renova-Quilla/issues/3) | @SearchGabx | Navegación pública, registro y acceso | Inicio |
+| [04](https://github.com/SearchGabx/Renova-Quilla/issues/4) | @turriago | Navegación de organización y fundación | Inicio |
+| [05](https://github.com/SearchGabx/Renova-Quilla/issues/5) | @danelmott | Auditoría de cursos y permisos | 01 |
+| [06](https://github.com/SearchGabx/Renova-Quilla/issues/6) | @jugotoptea-a11y | Contrato de credencial Soroban | 01, 02 |
+| [07](https://github.com/SearchGabx/Renova-Quilla/issues/7) | @turriago | Academia, perfil y revisión de credenciales | 04, 05, 06 |
+| [08](https://github.com/SearchGabx/Renova-Quilla/issues/8) | @SearchGabx | Directorios públicos y trazabilidad | 03, 06 |
+| [09](https://github.com/SearchGabx/Renova-Quilla/issues/9) | @jugotoptea-a11y | Escrows por hitos y liquidez | 06 |
+| [10](https://github.com/SearchGabx/Renova-Quilla/issues/10) | @danelmott | Privacidad de soportes y XML | 05 |
+| [11](https://github.com/SearchGabx/Renova-Quilla/issues/11) | @turriago | Creación de campañas y gestión de hitos | 07, 09, 10 |
+| [12](https://github.com/SearchGabx/Renova-Quilla/issues/12) | @jugotoptea-a11y | Conciliación de aportes, traslados y liberaciones | 09, 10 |
+| [13](https://github.com/SearchGabx/Renova-Quilla/issues/13) | @SearchGabx | Firma de aportes en ambos canales | 08, 12 |
+| [14](https://github.com/SearchGabx/Renova-Quilla/issues/14) | @danelmott | Tesorería, comprobantes e informes privados | 10, 12 |
+| [15](https://github.com/SearchGabx/Renova-Quilla/issues/15) | @SearchGabx | Historial del donante, QR e impacto | 13, 14 |
+| [16](https://github.com/SearchGabx/Renova-Quilla/issues/16) | @turriago | Revisión, tesorería y auditoría en el panel | 11, 14 |
