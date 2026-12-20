@@ -1,6 +1,7 @@
 .portal {
   --sea: #084c40;
   --lime: #cefa8f;
+  --renova-mark: color-mix(in oklab, var(--color-primary) 38%, var(--sea));
   overflow-wrap: anywhere;
 }
 .portal .brand,
@@ -25,6 +26,44 @@
   border-radius: 50%;
   width: 44px;
   height: 44px;
+}
+.portal .brand span {
+  color: var(--renova-mark);
+}
+.portal .renova-mark {
+  display: block;
+  width: 30px;
+  height: auto;
+  color: inherit;
+}
+.portal .renova-mark-nav {
+  width: 28px;
+  color: var(--color-primary);
+}
+.portal .renova-mark-rail {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--sea);
+}
+.portal .renova-mark-rail .renova-mark {
+  width: 38px;
+}
+.portal .renova-mark-hero {
+  width: 72px;
+  margin-bottom: 1rem;
+  color: var(--lime);
+}
+[data-theme="dark"] .portal {
+  --renova-mark: var(--sea);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .portal {
+    --renova-mark: var(--sea);
+  }
 }
 .portal .action {
   background: var(--sea);

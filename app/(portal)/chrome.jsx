@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import Icon from "@quilla-design/ui/Icon";
+import RenovaMark from "./renova-mark";
 
 export default function PortalChrome({ account, children }) {
   const pathname = usePathname() ?? "";
@@ -17,7 +17,7 @@ export default function PortalChrome({ account, children }) {
       <header className="flex flex-wrap items-center gap-block py-card">
         <Link href="/" className="brand">
           <span>
-            <Icon name="volunteer_activism" size="lg" />
+            <RenovaMark className="renova-mark" />
           </span>
           Renova
         </Link>
