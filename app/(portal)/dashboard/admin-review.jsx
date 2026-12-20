@@ -13,6 +13,8 @@ import { cop } from "@/lib/navigation";
 import { api } from "@/lib/varial";
 import { ConfirmModal } from "./credentials";
 import { settleSigned } from "./campaigns";
+import { CopyHash } from "../receipt-tools";
+import { TxQrButton } from "../tx-qr";
 
 export function EvidenceViewer({ url, mimeType, hash }) {
   const [payload, setPayload] = useState(null);
@@ -401,14 +403,60 @@ export function TreasuryFilters({ payments, campaigns }) {
                 KYC pendiente de revisión manual.
               </Text>
             )}
-            <Text variant="body-md" tone="muted">
-              {item.simulated
-                ? "Aporte simulado. Las firmas de fondeo y traslado no están en Testnet."
-                : "Fondeo " +
-                  (item.stellar_tx_hash ?? "pendiente") +
-                  " · Traslado " +
-                  (item.funding_tx_hash ?? "pendiente")}
-            </Text>
+            {item.simulated ? (
+              <Text variant="body-md" tone="muted">
+                Aporte simulado. Las firmas de fondeo y traslado no están en
+                Testnet.
+              </Text>
+            ) : (
+              <div className="stack gap-tight">
+                <div className="row">
+                  <Text as="span" variant="body-sm" tone="muted">
+                    Fondeo
+                  </Text>
+                  {item.stellar_tx_hash ? (
+                    <span className="inline-flex flex-wrap items-center gap-group">
+                      <CopyHash
+                        hash={item.stellar_tx_hash}
+                        label="Hash de fondeo"
+                      />
+                      <TxQrButton
+                        hash={item.stellar_tx_hash}
+                        label={"Fondeo · " + item.title}
+                      />
+                    </span>
+                  ) : (
+                    <Text as="span" variant="body-sm" tone="muted">
+                      Pendiente
+                    </Text>
+                  )}
+                </div>
+                {(item.donation_channel === "ViaFoundation" ||
+                  item.funding_tx_hash) && (
+                  <div className="row">
+                    <Text as="span" variant="body-sm" tone="muted">
+                      Traslado
+                    </Text>
+                    {item.funding_tx_hash ? (
+                      <span className="inline-flex flex-wrap items-center gap-group">
+                        <CopyHash
+                          hash={item.funding_tx_hash}
+                          label="Hash de traslado"
+                        />
+                        <TxQrButton
+                          hash={item.funding_tx_hash}
+                          label={"Traslado · " + item.title}
+                        />
+                      </span>
+                    ) : (
+                      <Text as="span" variant="body-sm" tone="muted">
+                        Pendiente
+                      </Text>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {item.receipt_status === "ReceivedByFoundation" && (
               <ForwardAction
                 path={"/admin/donations/" + item.id + "/forward"}

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import QRCode from "qrcode";
 import Icon from "@quilla-design/ui/Icon";
 import Text from "@quilla-design/ui/Text";
 import { donations, receipt } from "@/lib/server/donations";
@@ -22,6 +21,7 @@ import { statusName } from "../shared";
 import DonateForm from "../donate";
 import { WalletPanel } from "./credentials";
 import { CopyHash, PrintButton } from "../receipt-tools";
+import { TxQrButton } from "../tx-qr";
 
 const channelName = {
   DirectToOrg: "Directo al proyecto",
@@ -63,7 +63,7 @@ function Transaction({ label, hash, pending }) {
             label={"Hash de " + label.toLowerCase()}
             full
           />
-          <TxLink href={txUrl(hash)} label="Ver en Testnet" />
+          <TxLink href={txUrl(hash)} label="Ver en Testnet" qrLabel={label} />
         </span>
       ) : (
         <Text as="span" variant="body-sm" tone="muted">
@@ -84,9 +84,6 @@ async function Receipt({ user, id }) {
   const fiscal = Boolean(
     via && item.tax_eligible && item.tax_validated && item.tax_validated_at,
   );
-  const qr = item.qr_url
-    ? await QRCode.toDataURL(item.qr_url, { margin: 1, width: 220 })
-    : null;
   const simulated = "Simulación de la demo, sin transacción en Testnet";
 
   return (
@@ -140,33 +137,11 @@ async function Receipt({ user, id }) {
             }
           />
         )}
-        {qr ? (
-          <div className="stack items-start">
-            {/* eslint-disable-next-line @next/next/no-img-element -- data URL generado en el servidor */}
-            <img
-              src={qr}
-              width={220}
-              height={220}
-              alt={
-                "Código QR que abre la transacción " +
-                (via ? "de traslado al escrow" : "del aporte") +
-                " en Stellar Expert"
-              }
-            />
-            <p className="type-body-md inline-flex items-start gap-group">
-              <Icon name="warning" />
-              Compartir este QR revela tu wallet, el monto y la hora del aporte.
-            </p>
-          </div>
-        ) : (
-          <Text variant="body-sm" tone="muted">
-            {item.simulated
-              ? "La demo no genera QR porque no hay transacción en Testnet."
-              : via
-                ? "El QR aparece cuando la Fundación traslade el aporte al escrow."
-                : "El QR aparece cuando Testnet confirme el aporte."}
-          </Text>
-        )}
+        <Text variant="body-sm" tone="muted">
+          {item.simulated
+            ? "La demo no genera QR porque no hay transacciones en Testnet."
+            : "Cada transacción confirmada tiene su propio botón Ver QR (solo enlaza el hash, sin llaves públicas)."}
+        </Text>
       </section>
 
       <section className="panel stack" aria-labelledby="docs-title">
@@ -256,7 +231,20 @@ function History({ list }) {
             </Text>
             <div className="row">
               {hash ? (
-                <CopyHash hash={hash} label="Hash de la transacción" />
+                <span className="inline-flex flex-wrap items-center gap-group">
+                  <CopyHash hash={hash} label="Hash de la transacción" />
+                  {!item.simulated && (
+                    <TxQrButton
+                      hash={hash}
+                      label={
+                        item.donation_channel === "ViaFoundation" &&
+                        item.funding_tx_hash
+                          ? "Traslado al escrow · " + item.title
+                          : "Aporte · " + item.title
+                      }
+                    />
+                  )}
+                </span>
               ) : (
                 <span />
               )}
