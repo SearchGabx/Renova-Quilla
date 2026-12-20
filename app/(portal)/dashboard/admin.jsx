@@ -15,7 +15,7 @@ import { courses } from "./organization";
 import { statusName } from "../shared";
 import Text from "@quilla-design/ui/Text";
 import Icon from "@quilla-design/ui/Icon";
-import { CredentialAction, ModuleApprove } from "./credentials";
+import { CredentialAction, ModuleApprove, WalletPanel } from "./credentials";
 import {
   CancelCampaign,
   EvidenceViewer,
@@ -474,6 +474,17 @@ export default async function Admin({ user, page, id }) {
     );
     return (
       <div className="grid gap-card">
+        {/* La fundación firma la emisión y revocación de credenciales con su propia wallet. */}
+        <section className="record-list" aria-label="Wallet de la fundación">
+          <div className="record">
+            <WalletPanel linked={Boolean(user.stellar_address)} />
+            <Text variant="body-sm" tone="muted">
+              Firma la emisión y la revocación de credenciales RENOVA en
+              Stellar Testnet. Debe ser la wallet que administra el contrato
+              de la credencial.
+            </Text>
+          </div>
+        </section>
         {list.length ? (
           <ul className="record-list" role="list">
             {list.map((org) => (

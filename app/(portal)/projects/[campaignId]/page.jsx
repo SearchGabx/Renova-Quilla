@@ -30,7 +30,7 @@ function ProjectDonation({ item, user, initiallyOpen }) {
       foundationEnabled={Boolean(accounts.foundation)}
       walletLinked={Boolean(user.stellar_address)}
       initiallyOpen={initiallyOpen}
-      wallet={<WalletPanel address={user.stellar_address} />}
+      wallet={<WalletPanel linked={Boolean(user.stellar_address)} />}
     />
   );
 }
