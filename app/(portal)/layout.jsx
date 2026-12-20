@@ -30,9 +30,6 @@ export default function Portal({ children }) {
       <nav className="links flex gap-card type-label-lg">
         <Link href="/projects">Proyectos</Link>
         <Link href="/organizations">Organizaciones</Link>
-        {process.env.NODE_ENV === "development" && (
-          <Link href="/docs">Quilla Design</Link>
-        )}
       </nav>
       <div className="ml-auto flex items-center gap-group">
         <Appearance />

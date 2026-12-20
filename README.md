@@ -18,7 +18,7 @@ npm run db:seed
 npm run dev
 ```
 
-Abre [Renova](http://localhost:3000) o el [catálogo de Quilla Design](http://localhost:3000/docs) en desarrollo. `npm run db:seed` aplica las migraciones y carga los ejemplos. Se puede repetir y conserva las cuentas existentes. Para aplicar solo las migraciones ejecuta `npm run db:setup`.
+Abre [Renova](http://localhost:3000). `npm run db:seed` aplica las migraciones y carga los ejemplos. Se puede repetir y conserva las cuentas existentes. Para aplicar solo las migraciones ejecuta `npm run db:setup`.
 
 | Cuenta local | Recorrido |
 | --- | --- |
