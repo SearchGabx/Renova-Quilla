@@ -434,6 +434,48 @@
 .portal-form-dialog.invoice-dialog {
   width: min(64rem, calc(100% - 2rem));
 }
+/* Tablas del informe privado: mismas líneas y etiquetas del comprobante. */
+.portal .report-table-wrap {
+  overflow-x: auto;
+}
+.portal .report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+.portal .report-table th {
+  padding: 0 var(--spacing-group) var(--spacing-group) 0;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+}
+.portal .report-table th.text-end {
+  text-align: end;
+}
+.portal .report-table td {
+  padding: var(--spacing-group) var(--spacing-group) var(--spacing-group) 0;
+  border-top: 1px solid var(--color-border);
+  vertical-align: top;
+}
+.portal .report-table :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+.portal .report-table tr {
+  break-inside: avoid;
+}
+@media print {
+  .portal .report-section {
+    break-inside: auto;
+  }
+  .portal .report-table-wrap {
+    overflow: visible;
+  }
+  .portal .report-table thead {
+    display: table-header-group;
+  }
+}
 .portal-form-dialog.qr-dialog {
   width: min(27rem, calc(100% - 2rem));
 }

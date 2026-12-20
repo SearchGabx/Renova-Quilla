@@ -20,6 +20,64 @@ import {
   XmlReview,
 } from "./admin-review";
 import { Figures, TxLink } from "../cards";
+import { privateReportData } from "@/lib/server/extras";
+import PrivateReport from "./private-report";
+
+const channelLabel = {
+  DirectToOrg: "Directo al proyecto",
+  ViaFoundation: "A través de Reciclando Sonrisas",
+};
+
+// Solo datos ya rotulados y serializables para el informe imprimible (cliente).
+async function reportProps(user) {
+  const { payments, items, balances, logs, totals } = await privateReportData({
+    user,
+  });
+  return {
+    generatedAt: new Date().toISOString(),
+    totals,
+    balances: balances.map((p) => ({
+      title: p.title,
+      goal_cop: Number(p.goal_cop),
+      raised: Number(p.raised),
+      released: Number(p.released),
+    })),
+    items: items.map((m) => ({
+      title: m.title,
+      project_name: m.project_name,
+      status: statusName(m.status),
+      amount_cop: Number(m.amount_cop),
+      invoice: m.invoice_id
+        ? {
+            type: m.invoice_type === "invoice" ? "Factura" : "Cotización",
+            validation: statusName(m.validation_status),
+            total: Number(m.invoice_total_cop),
+          }
+        : null,
+    })),
+    payments: payments.map((d) => ({
+      title: d.title,
+      channel: channelLabel[d.donation_channel] ?? d.donation_channel,
+      via: d.donation_channel === "ViaFoundation",
+      status: statusName(d.receipt_status),
+      amount_cop: Number(d.amount_cop),
+      fiscal: d.tax_eligible
+        ? d.tax_validated
+          ? "Fiscal validado"
+          : "Fiscal pendiente"
+        : "Sin certificado fiscal",
+      stellar_tx_hash: d.stellar_tx_hash ?? null,
+      funding_tx_hash: d.funding_tx_hash ?? null,
+    })),
+    logs: logs.slice(0, 40).map((l) => ({
+      entity_type: l.entity_type,
+      entity_id: String(l.entity_id),
+      action: l.action,
+      actor_role: l.actor_role,
+      created_at: l.created_at.toISOString(),
+    })),
+  };
+}
 
 function StatusPill({ children }) {
   return <span className="receipt-status">{children}</span>;
@@ -340,19 +398,14 @@ export default async function Admin({ user, page }) {
       </div>
     );
   }
-  const entries = await auditLog();
+  const [entries, report] = await Promise.all([auditLog(), reportProps(user)]);
   return (
     <div className="grid gap-card">
       <SectionHeading>
         El informe privado es solo para la fundación. No incluye evidencias ni
         XML en las vistas públicas.
       </SectionHeading>
-      <a
-        className="inline-link type-label-lg self-start"
-        href="/api/v1/admin/reports/private.pdf"
-      >
-        Informe privado imprimible
-      </a>
+      <PrivateReport data={report} />
       {!entries.length && <EmptyState>Sin eventos registrados.</EmptyState>}
       {entries.length > 0 && (
         <ul
