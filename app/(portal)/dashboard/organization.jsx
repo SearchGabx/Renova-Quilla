@@ -161,6 +161,8 @@ export default async function Organization({ user, page, id }) {
                 status={m.status}
                 invoiceId={m.invoice_id}
                 validationStatus={statusName(m.validation_status)}
+                project={item.title}
+                milestone={m.title}
               />
             )}
             {item.status === "Active" && m.status === "Rejected" && (

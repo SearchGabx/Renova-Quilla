@@ -4,14 +4,15 @@ import { useRouter } from "next/navigation";
 import Button from "@quilla-design/ui/Button";
 import Input from "@quilla-design/ui/Input";
 import Select from "@quilla-design/ui/Select";
+import Icon from "@quilla-design/ui/Icon";
 import Text from "@quilla-design/ui/Text";
 import FormError from "@quilla-design/ui/FormError";
-import Modal from "@quilla-design/modals/Modal";
 import { useToast } from "@quilla-design/contexts/ToastContext";
 import { useAsyncAction } from "@quilla-design/hooks/useAsyncAction";
 import { cop } from "@/lib/navigation";
 import { api } from "@/lib/varial";
 import { ConfirmModal } from "./credentials";
+import { InvoiceModal } from "../invoice";
 import { settleSigned } from "./campaigns";
 
 export function EvidenceViewer({ url, mimeType, hash }) {
@@ -55,7 +56,13 @@ export function EvidenceViewer({ url, mimeType, hash }) {
   );
 }
 
-export function XmlReview({ path, doc }) {
+const xmlStatus = {
+  pending: "pendiente",
+  valid: "validado",
+  rejected: "rechazado",
+};
+
+export function XmlReview({ path, doc, project, milestone }) {
   const [decision, setDecision] = useState("valid");
   const [open, setOpen] = useState(false);
   const [xmlOpen, setXmlOpen] = useState(false);
@@ -81,7 +88,8 @@ export function XmlReview({ path, doc }) {
   return (
     <div className="stack">
       <Button ref={xmlRef} quiet onClick={() => setXmlOpen(true)}>
-        Ver XML · {doc.validation_status}
+        <Icon name="receipt_long" />
+        Ver soporte · {xmlStatus[doc.validation_status] ?? doc.validation_status}
       </Button>
       {doc.validation_status === "pending" && (
         <>
@@ -117,22 +125,15 @@ export function XmlReview({ path, doc }) {
         onClose={() => setOpen(false)}
         onConfirm={submit}
       />
-      <Modal
+      <InvoiceModal
         open={xmlOpen}
         triggerRef={xmlRef}
         onClose={() => setXmlOpen(false)}
-        className="w-[28rem] rounded-[32px]"
-      >
-        <div className="flex flex-col gap-page">
-          <Text variant="headline-sm" as="h2">
-            XML privado
-          </Text>
-          <pre className="overflow-auto type-body-sm">{doc.xml}</pre>
-          <Button quiet onClick={() => setXmlOpen(false)}>
-            Cerrar
-          </Button>
-        </div>
-      </Modal>
+        xml={doc.xml}
+        status={doc.validation_status}
+        project={project}
+        milestone={milestone}
+      />
     </div>
   );
 }

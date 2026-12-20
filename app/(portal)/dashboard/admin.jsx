@@ -137,7 +137,14 @@ async function Review({ user, item }) {
         Aprobación y liberación usan firmas separadas en Testnet. En la demo
         local ambas quedan simuladas.
       </Text>
-      {doc && <XmlReview path={path + "/invoice-xml"} doc={doc} />}
+      {doc && (
+        <XmlReview
+          path={path + "/invoice-xml"}
+          doc={doc}
+          project={item.project_name}
+          milestone={item.title}
+        />
+      )}
       {file && (
         <EvidenceViewer
           url={file.url}
