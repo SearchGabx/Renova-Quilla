@@ -4,6 +4,7 @@ import Icon from "@quilla-design/ui/Icon";
 import Text from "@quilla-design/ui/Text";
 import { panelItems, roleLabels, allowedActions } from "@/lib/navigation";
 import { statusName } from "../shared";
+import RenovaMark from "../renova-mark";
 
 export default function DashboardShell({ user, children }) {
   const items = panelItems(user.role);
@@ -16,7 +17,14 @@ export default function DashboardShell({ user, children }) {
       </a>
       <Navbar
         items={items}
-        logo={{ icon: "volunteer_activism", href: "/" }}
+        logo={{
+          icon: (
+            <span className="renova-mark-rail">
+              <RenovaMark className="renova-mark" />
+            </span>
+          ),
+          href: "/",
+        }}
         account
       />
       <div className="flex min-w-0 flex-1 flex-col px-gutter pb-28 pt-block md:pb-page">

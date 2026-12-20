@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { projects } from "@/lib/server/projects";
 import { cop } from "@/lib/navigation";
 import { ProjectList } from "./shared";
+import RenovaMark from "./renova-mark";
 
 async function Home() {
   await connection();
@@ -14,6 +15,7 @@ async function Home() {
     <div className="stack">
       <section className="hero">
         <div className="grid justify-items-start gap-card">
+          <RenovaMark className="renova-mark renova-mark-hero" title="RenovaQuilla" />
           <h1>Apoya proyectos de tu barrio</h1>
           <Link href="/projects" className="action">
             Explorar proyectos <Icon name="arrow_forward" />
