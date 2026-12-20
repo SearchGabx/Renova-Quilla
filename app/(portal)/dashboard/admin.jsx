@@ -21,6 +21,25 @@ import {
 } from "./admin-review";
 import { Figures, TxLink } from "../cards";
 
+function StatusPill({ children }) {
+  return <span className="receipt-status">{children}</span>;
+}
+
+// El panel ya muestra el título de la sección; aquí va solo el texto de apoyo
+// o, en tesorería, el subtítulo de cada bloque.
+function SectionHeading({ title, children }) {
+  return (
+    <header className="section-heading">
+      {title && <h2 className="type-title-lg">{title}</h2>}
+      {children && (
+        <Text variant="body-md" tone="muted">
+          {children}
+        </Text>
+      )}
+    </header>
+  );
+}
+
 function EmptyState({ children }) {
   return (
     <div className="panel">
@@ -38,45 +57,53 @@ async function OrganizationReview({ org, user }) {
   const approved = list.filter((m) => m.status === "approved").length;
   const delivered = list.filter((m) => m.status === "completed").length;
   return (
-    <section className="panel stack">
-      <Text as="h2" variant="headline-sm">
-        {org.name}
-      </Text>
-      <Text variant="body-md">
-        Credencial RENOVA · {statusName(org.credential_status)}
-      </Text>
-      <Text variant="body-md">
-        {approved} de 3 cursos aprobados
-        {delivered
-          ? " · " + delivered + " entregado" + (delivered === 1 ? "" : "s")
-          : ""}
-      </Text>
-      <Text variant="body-md" tone="muted">
-        Wallet de la organización · {org.stellar_address ?? "Sin vincular"}
-      </Text>
-      {list.map((m) => (
-        <div className="row" key={m.id}>
-          <div>
-            <Text variant="title-sm">
-              {courses[m.module_key][0]} ·{" "}
+    <li className="record">
+      <div className="record-head">
+        <div className="record-title">
+          <h3 className="type-title-lg">{org.name}</h3>
+          <Text variant="body-md" tone="muted">
+            {approved} de 3 cursos aprobados
+            {delivered
+              ? " · " + delivered + " entregado" + (delivered === 1 ? "" : "s")
+              : ""}{" "}
+            · Wallet {org.stellar_address ? "vinculada" : "sin vincular"}
+          </Text>
+        </div>
+        <StatusPill>
+          Credencial · {statusName(org.credential_status)}
+        </StatusPill>
+      </div>
+      {org.stellar_address && (
+        <Text variant="body-sm" tone="muted" className="break-all">
+          {org.stellar_address}
+        </Text>
+      )}
+      <ol className="milestones" role="list">
+        {list.map((m) => (
+          <li className="milestone-row" key={m.id}>
+            <h4 className="type-title-sm">{courses[m.module_key][0]}</h4>
+            <span />
+            <StatusPill>
               {m.status === "completed"
-                ? "Entregado · pendiente de aprobación"
+                ? "Por aprobar"
                 : m.status === "approved"
                   ? "Aprobado"
                   : "Pendiente"}
-            </Text>
-            <Text variant="body-md" tone="muted">
-              {m.mock_deliverable ?? "Sin entrega todavía."}
-            </Text>
-          </div>
-          {m.status === "completed" && (
-            <ModuleApprove
-              courseName={courses[m.module_key][0]}
-              path={base + "/modules/" + m.module_key + "/approve"}
-            />
-          )}
-        </div>
-      ))}
+            </StatusPill>
+            <div className="milestone-detail row">
+              <Text variant="body-md" tone="muted">
+                {m.mock_deliverable ?? "Sin entrega todavía."}
+              </Text>
+              {m.status === "completed" && (
+                <ModuleApprove
+                  courseName={courses[m.module_key][0]}
+                  path={base + "/modules/" + m.module_key + "/approve"}
+                />
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
       <CredentialAction
         path={base + "/credential/" + (active ? "revoke" : "grant")}
         active={active}
@@ -85,7 +112,7 @@ async function OrganizationReview({ org, user }) {
         orgWallet={org.stellar_address}
         demo={demo}
       />
-    </section>
+    </li>
   );
 }
 
@@ -113,13 +140,21 @@ async function Review({ user, item }) {
         : "";
 
   return (
-    <section className="panel stack">
-      <Text as="h3" variant="title-md">
-        {item.project_name} · {item.title}
-      </Text>
-      <Text variant="body-md">
-        {cop(item.amount_cop)} · {statusName(item.status)}
-      </Text>
+    <li className="record">
+      <div className="record-head">
+        <div className="record-title">
+          <Text variant="label-md" tone="muted">
+            {item.project_name}
+          </Text>
+          <h3 className="type-title-lg">{item.title}</h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-group">
+          <span className="type-title-md tabular-nums">
+            {cop(item.amount_cop)}
+          </span>
+          <StatusPill>{statusName(item.status)}</StatusPill>
+        </div>
+      </div>
       <Figures
         item={{
           goal_cop: liquidity.goal_cop,
@@ -129,7 +164,7 @@ async function Review({ user, item }) {
         }}
       />
       <Text variant="body-md" tone="muted">
-        Liquidez disponible para liberar ·{" "}
+        Disponible para liberar ·{" "}
         {cop(liquidity.available_to_release_cop)} · pendiente en fundación ·{" "}
         {cop(liquidity.pending_foundation_cop)}
       </Text>
@@ -160,7 +195,7 @@ async function Review({ user, item }) {
           approveHint={approveHint}
         />
       )}
-    </section>
+    </li>
   );
 }
 
@@ -172,22 +207,42 @@ export default async function Admin({ user, page }) {
        JOIN users u ON u.id = o.user_id
        ORDER BY o.name`,
     );
-    return list.length ? (
-      list.map((org) => (
-        <OrganizationReview key={org.id} org={org} user={user} />
-      ))
-    ) : (
-      <EmptyState>Sin organizaciones registradas.</EmptyState>
+    return (
+      <div className="grid gap-card">
+        <SectionHeading>
+          Aprueba cursos y emite o revoca la credencial RENOVA.
+        </SectionHeading>
+        {list.length ? (
+          <ul className="record-list" role="list">
+            {list.map((org) => (
+              <OrganizationReview key={org.id} org={org} user={user} />
+            ))}
+          </ul>
+        ) : (
+          <EmptyState>Sin organizaciones registradas.</EmptyState>
+        )}
+      </div>
     );
   }
   if (page === "milestones") {
     const queue = (await reviewQueue(user)).filter(
       (m) => m.invoice_id || m.status !== "Pending",
     );
-    return queue.length ? (
-      queue.map((item) => <Review key={item.id} item={item} user={user} />)
-    ) : (
-      <EmptyState>No hay entregas para revisar.</EmptyState>
+    return (
+      <div className="grid gap-card">
+        <SectionHeading>
+          Valida el XML, revisa la evidencia y decide cada hito.
+        </SectionHeading>
+        {queue.length ? (
+          <ul className="record-list" role="list">
+            {queue.map((item) => (
+              <Review key={item.id} item={item} user={user} />
+            ))}
+          </ul>
+        ) : (
+          <EmptyState>No hay entregas para revisar.</EmptyState>
+        )}
+      </div>
     );
   }
   if (page === "treasury") {
@@ -210,17 +265,21 @@ export default async function Admin({ user, page }) {
       }),
     );
     return (
-      <>
-        <Text as="h2" variant="headline-sm">
-          Aportes
-        </Text>
-        {!detailed.length && <EmptyState>Aún no hay aportes.</EmptyState>}
-        {detailed.length > 0 && (
-          <TreasuryFilters payments={detailed} campaigns={list} />
-        )}
-        <Text as="h2" variant="headline-sm">
-          Campañas
-        </Text>
+      <div className="grid gap-page">
+        <section className="grid gap-card">
+          <SectionHeading title="Aportes">
+            Recibidos por la fundación o protegidos en escrow.
+          </SectionHeading>
+          {!detailed.length && <EmptyState>Aún no hay aportes.</EmptyState>}
+          {detailed.length > 0 && (
+            <TreasuryFilters payments={detailed} campaigns={list} />
+          )}
+        </section>
+        <section className="grid gap-card">
+          <SectionHeading title="Campañas">
+            Saldo de cada escrow y cancelación de campañas activas.
+          </SectionHeading>
+          <ul className="record-list" role="list">
         {campaignRows.map(({ campaign, escrow, hasPayments }) => {
           const liquidity = escrow.escrow.liquidity;
           const cancelBlocked =
@@ -232,10 +291,11 @@ export default async function Admin({ user, page }) {
                 ? "La demo solo cancela proyectos sin aportes. El reembolso con saldo queda para Testnet."
                 : "";
           return (
-            <div key={campaign.id} className="panel stack">
-              <Text variant="title-sm">
-                {campaign.title} · {statusName(campaign.status)}
-              </Text>
+            <li key={campaign.id} className="record">
+              <div className="record-head">
+                <h3 className="type-title-lg">{campaign.title}</h3>
+                <StatusPill>{statusName(campaign.status)}</StatusPill>
+              </div>
               <Figures item={campaign} />
               <Text variant="body-md" tone="muted">
                 Escrow · {escrow.escrow.escrow_status} · saldo bloqueado{" "}
@@ -272,38 +332,55 @@ export default async function Admin({ user, page }) {
                 hint={hint}
                 demo={demo}
               />
-            </div>
+            </li>
           );
         })}
-      </>
+          </ul>
+        </section>
+      </div>
     );
   }
   const entries = await auditLog();
   return (
-    <>
-      <Text variant="body-md" tone="muted">
+    <div className="grid gap-card">
+      <SectionHeading>
         El informe privado es solo para la fundación. No incluye evidencias ni
         XML en las vistas públicas.
-      </Text>
-      <a className="inline-link" href="/api/v1/admin/reports/private.pdf">
+      </SectionHeading>
+      <a
+        className="inline-link type-label-lg self-start"
+        href="/api/v1/admin/reports/private.pdf"
+      >
         Informe privado imprimible
       </a>
       {!entries.length && <EmptyState>Sin eventos registrados.</EmptyState>}
-      {entries.map((e) => (
-        <div key={e.id} className="row panel">
-          <Text variant="title-sm">
-            {e.entity_type} · {e.action}
-          </Text>
-          <Text variant="body-md">
-            {e.actor_role} · {e.actor_id}
-          </Text>
-          <time>
-            {e.created_at.toLocaleString("es-CO", {
-              timeZone: "America/Bogota",
-            })}
-          </time>
-        </div>
-      ))}
-    </>
+      {entries.length > 0 && (
+        <ul
+          className="donation-history"
+          role="list"
+          aria-label="Registro de auditoría"
+        >
+          {entries.map((e) => (
+            <li key={e.id} className="donation-history-row">
+              <div className="grid gap-tight">
+                <h3 className="type-title-sm">
+                  {e.entity_type} · {e.action}
+                </h3>
+                <Text variant="body-sm" tone="muted" className="break-all">
+                  {e.actor_id}
+                </Text>
+              </div>
+              <span className="receipt-status">{e.actor_role}</span>
+              <time className="type-body-sm text-text-muted">
+                {e.created_at.toLocaleString("es-CO", {
+                  timeZone: "America/Bogota",
+                })}
+              </time>
+              <span />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

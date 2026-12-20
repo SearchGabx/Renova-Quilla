@@ -1,4 +1,5 @@
 "use client";
+import { useId } from "react";
 import Button from "@quilla-design/ui/Button";
 import Icon from "@quilla-design/ui/Icon";
 import Text from "@quilla-design/ui/Text";
@@ -172,24 +173,24 @@ export function InvoiceModal({
   project,
   milestone,
 }) {
+  const titleId = useId();
   return (
     <Modal
       open={open}
       onClose={onClose}
       triggerRef={triggerRef}
-      className="w-[min(64rem,94vw)] max-h-[90dvh] overflow-y-auto rounded-[32px]"
+      labelledBy={titleId}
+      className="portal-form-dialog invoice-dialog"
     >
-      <div className="flex flex-col gap-page">
-        <div className="flex items-start gap-group">
-          <Icon
-            name="receipt_long"
-            size="lg"
-            style={{ color: "var(--color-primary)" }}
-          />
-          <div className="flex flex-1 flex-col gap-1">
-            <Text variant="headline-sm" as="h2" className="type-emphasis">
+      <div className="portal grid gap-card">
+        <header className="flex items-start justify-between gap-block">
+          <div className="grid gap-tight">
+            <h2
+              id={titleId}
+              className="form-dialog-title type-headline-md type-emphasis"
+            >
               Soporte privado del hito
-            </Text>
+            </h2>
             <Text variant="body-sm" tone="muted">
               Solo lo ven la organización emisora y la fundación. No se publica.
             </Text>
@@ -198,18 +199,20 @@ export function InvoiceModal({
             variant="ghost"
             iconOnly
             shape="pill"
-            aria-label="Cerrar"
+            aria-label="Cerrar soporte"
             onClick={onClose}
           >
-            <Icon name="close" />
+            <Icon name="close" filled={false} />
           </Button>
-        </div>
+        </header>
+        <div className="border-t border-border pt-block">
         <InvoiceView
           xml={xml}
           status={status}
           project={project}
           milestone={milestone}
         />
+        </div>
       </div>
     </Modal>
   );

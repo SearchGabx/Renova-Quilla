@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@quilla-design/ui/Button";
 import Input from "@quilla-design/ui/Input";
@@ -29,24 +29,26 @@ export function ConfirmModal({
   onClose,
   onConfirm,
 }) {
+  const titleId = useId();
   return (
     <Modal
       open={open}
       triggerRef={triggerRef}
       onClose={onClose}
-      className="w-[22rem] rounded-[32px]"
+      labelledBy={titleId}
+      className="portal-form-dialog confirm-dialog"
     >
-      <div className="flex flex-col gap-page">
-        <div className="flex flex-col gap-section">
-          <Text variant="headline-sm" as="h2" className="type-emphasis">
+      <div className="portal grid gap-card">
+        <div className="grid gap-group">
+          <h2 id={titleId} className="form-dialog-title type-headline-md type-emphasis">
             {title}
-          </Text>
+          </h2>
           <Text variant="body-md" tone="muted">
             {body}
           </Text>
         </div>
         <FormError>{error}</FormError>
-        <div className="flex flex-wrap gap-group">
+        <div className="flex flex-wrap justify-end gap-group border-t border-border pt-block">
           <Button quiet onClick={onClose} disabled={loading}>
             Cancelar
           </Button>

@@ -349,7 +349,8 @@ export function TreasuryFilters({ payments, campaigns }) {
   });
 
   return (
-    <div className="stack">
+    <div className="grid gap-card">
+      <div className="grid gap-block sm:grid-cols-2">
       <Select
         label="Estado del aporte"
         options={[
@@ -370,30 +371,41 @@ export function TreasuryFilters({ payments, campaigns }) {
         value={channel}
         onChange={setChannel}
       />
+      </div>
       {!visible.length && (
         <Text variant="body-md" tone="muted">
           No hay aportes con esos filtros.
         </Text>
       )}
+      {visible.length > 0 && (
+      <ul className="record-list" role="list" aria-label="Aportes">
       {visible.map((item) => {
         const campaign = campaigns.find((entry) => entry.id === item.campaign_id);
         const canForward =
           item.receipt_status === "ReceivedByFoundation" &&
           campaign?.status === "Active";
         return (
-          <div key={item.id} className="panel stack">
-            <Text variant="title-sm">
-              {item.title} · {cop(item.amount_cop)}
-            </Text>
-            <Text variant="body-md">
-              {item.donation_channel === "ViaFoundation"
-                ? "A través de Reciclando Sonrisas"
-                : "Directo al proyecto"}{" "}
-              ·{" "}
-              {item.receipt_status === "ReceivedByFoundation"
-                ? "Recibido en Fundación"
-                : "Protegido en escrow"}
-            </Text>
+          <li key={item.id} className="record">
+            <div className="record-head">
+              <div className="record-title">
+                <h3 className="type-title-md">{item.title}</h3>
+                <Text variant="body-sm" tone="muted">
+                  {item.donation_channel === "ViaFoundation"
+                    ? "A través de Reciclando Sonrisas"
+                    : "Directo al proyecto"}
+                </Text>
+              </div>
+              <div className="flex flex-wrap items-center gap-group">
+                <span className="type-title-md tabular-nums">
+                  {cop(item.amount_cop)}
+                </span>
+                <span className="receipt-status">
+                  {item.receipt_status === "ReceivedByFoundation"
+                    ? "Recibido en Fundación"
+                    : "Protegido en escrow"}
+                </span>
+              </div>
+            </div>
             {item.identity && (
               <Text variant="body-md">
                 KYC manual · {item.identity.name} · {item.identity.document}
@@ -410,8 +422,8 @@ export function TreasuryFilters({ payments, campaigns }) {
                 Testnet.
               </Text>
             ) : (
-              <div className="stack gap-tight">
-                <div className="row">
+              <div className="grid gap-group">
+                <div className="record-tx">
                   <Text as="span" variant="body-sm" tone="muted">
                     Fondeo
                   </Text>
@@ -434,7 +446,7 @@ export function TreasuryFilters({ payments, campaigns }) {
                 </div>
                 {(item.donation_channel === "ViaFoundation" ||
                   item.funding_tx_hash) && (
-                  <div className="row">
+                  <div className="record-tx">
                     <Text as="span" variant="body-sm" tone="muted">
                       Traslado
                     </Text>
@@ -469,9 +481,11 @@ export function TreasuryFilters({ payments, campaigns }) {
                 }
               />
             )}
-          </div>
+          </li>
         );
       })}
+      </ul>
+      )}
     </div>
   );
 }

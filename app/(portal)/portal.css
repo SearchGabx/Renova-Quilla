@@ -153,6 +153,14 @@
   grid-column: 1 / -1;
   justify-self: start;
 }
+.portal .milestone-row > .receipt-status {
+  justify-self: end;
+}
+.portal .milestone-row > .milestone-detail {
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-width: 44rem;
+}
 .portal .project-overview {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
@@ -331,6 +339,50 @@
 .portal .donation-history-amount {
   text-align: end;
 }
+
+/* Paneles de organización y fundación: mismas filas con borde del historial del donante. */
+.portal .record-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-block-start: 1px solid var(--color-border);
+}
+.portal .record {
+  display: grid;
+  gap: var(--spacing-block);
+  min-width: 0;
+  padding-block: var(--spacing-card);
+  border-block-end: 1px solid var(--color-border);
+}
+.portal .record-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-group) var(--spacing-card);
+}
+.portal .record-head > * {
+  min-width: 0;
+}
+.portal .record-title {
+  display: grid;
+  gap: var(--spacing-tight);
+}
+.portal .section-heading {
+  display: grid;
+  gap: var(--spacing-tight);
+}
+.portal .record-tx {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-group) var(--spacing-block);
+}
+@media (max-width: 34rem) {
+  .portal .record-tx {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .portal .impact-project > .listing-card {
   flex: 1;
 }
@@ -375,6 +427,12 @@
   .portal .receipt-transaction {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.portal-form-dialog.confirm-dialog {
+  width: min(28rem, calc(100% - 2rem));
+}
+.portal-form-dialog.invoice-dialog {
+  width: min(64rem, calc(100% - 2rem));
 }
 .portal-form-dialog.qr-dialog {
   width: min(27rem, calc(100% - 2rem));
