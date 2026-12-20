@@ -4,35 +4,25 @@ import Icon from "@quilla-design/ui/Icon";
 import { connection } from "next/server";
 import { projects } from "@/lib/server/projects";
 import { cop } from "@/lib/navigation";
-import { session } from "@/lib/server/session";
 import { ProjectList } from "./shared";
-import { AuthButton } from "./auth";
 
 async function Home() {
   await connection();
   const list = process.env.DATABASE_URL ? await projects() : [];
-  const user = process.env.DATABASE_URL ? await session() : null;
-  const total = (key) => list.reduce((sum, p) => sum + p[key], 0);
+  const raised = list.reduce((sum, project) => sum + project.raised, 0);
   return (
     <div className="stack">
       <section className="hero">
-        <div>
+        <div className="grid justify-items-start gap-card">
           <h1>Apoya proyectos de tu barrio</h1>
-          <p>
-            En Barranquilla, Reciclando Sonrisas prepara a las organizaciones y
-            revisa cada entrega antes de liberar los aportes del proyecto.
-          </p>
           <Link href="/projects" className="action">
             Explorar proyectos <Icon name="arrow_forward" />
           </Link>
         </div>
         <div className="impact stack">
           <div>
-            <strong>{cop(total("raised"))}</strong>Recaudados en {list.length}{" "}
-            proyectos
-          </div>
-          <div>
-            <strong>{cop(total("released"))}</strong>Liberados por hitos
+            <strong>{cop(raised)}</strong>
+            <span>Recaudados</span>
           </div>
           <a
             className="inline-link type-label-lg"
@@ -42,14 +32,7 @@ async function Home() {
           </a>
         </div>
       </section>
-      <div className="row mt-card">
-        <h2>Proyectos comunitarios</h2>
-        {!user && (
-          <AuthButton mode="register" className="inline-link">
-            Crear cuenta
-          </AuthButton>
-        )}
-      </div>
+      <h2 className="mt-card">Proyectos comunitarios</h2>
       <ProjectList items={list.slice(0, 3)} />
     </div>
   );

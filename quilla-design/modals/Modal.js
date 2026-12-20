@@ -5,7 +5,7 @@ import useModal from '@quilla-design/services/useModal';
 
 // Modal base: <dialog> con la animación de apertura desde `triggerRef`, apilable y con scroll bloqueado.
 // `swipeToClose`: true (o sus opciones) para cerrarla arrastrando el panel en el móvil.
-export default function Modal({ open, onClose, onCloseComplete, children, triggerRef, animation, swipeToClose, className }) {
+export default function Modal({ open, onClose, onCloseComplete, children, triggerRef, animation, swipeToClose, className, labelledBy }) {
     const {
         dialogRef,
         overlayRef,
@@ -23,6 +23,7 @@ export default function Modal({ open, onClose, onCloseComplete, children, trigge
     return createPortal(
         <dialog
             ref={dialogRef}
+            aria-labelledby={labelledBy}
             onCancel={handleCancel}
             data-modal-depth={depth === -1 ? undefined : depth}
             className="mott-dialog"

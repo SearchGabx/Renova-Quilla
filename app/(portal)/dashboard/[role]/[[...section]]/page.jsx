@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { session } from "@/lib/server/session";
-import { home, panels } from "@/lib/navigation";
+import { destination, home, panels } from "@/lib/navigation";
 import { validId } from "../../../shared";
 import Organization from "../../organization";
 import Admin from "../../admin";
@@ -35,11 +35,12 @@ async function Dashboard({ params }) {
   )
     notFound();
   if (id) validId(id);
+  if (detail) redirect(destination(role, { projectId: id }));
   const View = views[role];
   return (
     <div className="stack">
       <Text as="h2" variant="headline-sm">
-        {detail ? "Apoyar un proyecto" : panels[role][page]}
+        {panels[role][page]}
       </Text>
       <View user={user} page={page} id={id} />
     </div>

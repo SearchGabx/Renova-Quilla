@@ -315,6 +315,8 @@ test("Issue #12 donations (DirectToOrg & ViaFoundation), bridge exclusion from r
   });
 
   const encryptMock = (plain) => Buffer.from(`ENC:${plain}`, "utf8");
+  let bridgeTxHash;
+  const foundationUrl = `${config.horizonUrl}/accounts/${config.accounts.foundation}`;
 
   const mockFetch = async (url, opts) => {
     if (url === `${config.trustlessWorkApiUrl}/escrow/multi-release/fund-escrow`) {
@@ -326,13 +328,19 @@ test("Issue #12 donations (DirectToOrg & ViaFoundation), bridge exclusion from r
         { status: 200 },
       );
     }
+    if (url === foundationUrl) {
+      return new Response(JSON.stringify({
+        sequence: "800",
+        balances: [{ asset_code: config.asset.code, asset_issuer: config.asset.issuer, is_authorized: true }],
+      }), { status: 200 });
+    }
     if (url.startsWith(`${config.horizonUrl}/accounts/`)) {
       return new Response(JSON.stringify({ sequence: "500" }), { status: 200 });
     }
     if (url === config.rpcUrl) {
       const body = JSON.parse(opts.body);
-      // Force Horizon fallback for the bridge payment hash ("2".repeat(64))
-      if (body.params?.hash === "2".repeat(64)) {
+      // Force Horizon fallback for the bridge payment.
+      if (body.params?.hash === bridgeTxHash) {
         return new Response(
           JSON.stringify({ result: { status: "NOT_FOUND" } }),
           { status: 200 },
@@ -374,7 +382,17 @@ test("Issue #12 donations (DirectToOrg & ViaFoundation), bridge exclusion from r
   assert.equal(db.state.receipts.size, 0);
   assert.equal(db.getRaised(), 0);
 
-  const directTxHash = "1".repeat(64);
+  const directTxHash = Buffer.from(TransactionBuilder.fromXDR(directPrep.unsigned_xdr, TESTNET_PASSPHRASE).hash()).toString("hex");
+  await assert.rejects(() => executeDonationWorkflow(db, {
+    user: donorUser,
+    campaignId,
+    body: { intent_id: directPrep.intent_id, status: "confirmed", tx_hash: "f".repeat(64) },
+    encryptFn: encryptMock,
+    config,
+    fetchImpl: mockFetch,
+    env: { RENOVA_DEMO: "false" },
+  }), /no coincide con el aporte/);
+  assert.equal(db.state.receipts.size, 0);
   const directConf = await executeDonationWorkflow(db, {
     user: donorUser,
     campaignId,
@@ -393,10 +411,11 @@ test("Issue #12 donations (DirectToOrg & ViaFoundation), bridge exclusion from r
   assert.equal(db.getRaised(), 300_000);
 
   // 2. ViaFoundation donation: prepare (no plaintext PII in intent metadata!) -> confirm -> stays OUT of raised!
-  const viaPrep = await executeDonationWorkflow(db, {
+  const bridgeDonation = {
     user: donorUser,
     campaignId,
     body: {
+      action: "prepare",
       donation_channel: "ViaFoundation",
       amount_cop: 400_000,
       donor_legal_name: "Ana María López",
@@ -406,14 +425,22 @@ test("Issue #12 donations (DirectToOrg & ViaFoundation), bridge exclusion from r
     encryptFn: encryptMock,
     config,
     fetchImpl: mockFetch,
-    env: { RENOVA_DEMO: "false" },
-  });
+    env: { RENOVA_DEMO: "true" },
+  };
+  await assert.rejects(() => executeDonationWorkflow(db, {
+    ...bridgeDonation,
+    fetchImpl: (url, options) => url === foundationUrl
+      ? new Response(JSON.stringify({ sequence: "800", balances: [] }), { status: 200 })
+      : mockFetch(url, options),
+  }), /La cuenta de la fundación debe habilitar/);
+  assert.equal(db.state.receipts.size, 1);
+  const viaPrep = await executeDonationWorkflow(db, bridgeDonation);
   const storedViaIntent = db.state.intents.get(viaPrep.intent_id);
   const serializedMeta = JSON.stringify(storedViaIntent.metadata_json);
   assert.ok(!serializedMeta.includes("Ana María López"));
   assert.ok(!serializedMeta.includes("CC1045999888"));
 
-  const bridgeTxHash = "2".repeat(64);
+  bridgeTxHash = Buffer.from(TransactionBuilder.fromXDR(viaPrep.unsigned_xdr, TESTNET_PASSPHRASE).hash()).toString("hex");
   const viaConf = await executeDonationWorkflow(db, {
     user: donorUser,
     campaignId,

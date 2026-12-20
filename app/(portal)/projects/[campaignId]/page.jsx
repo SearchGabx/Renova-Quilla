@@ -6,113 +6,125 @@ import Text from "@quilla-design/ui/Text";
 import { session } from "@/lib/server/session";
 import { cop } from "@/lib/navigation";
 import { project } from "@/lib/server/projects";
+import { getStellarConfig } from "@/lib/server/stellar/index.js";
 import {
   Balance,
   CredentialBadge,
-  Figures,
   PageLoading,
   TxLink,
 } from "../../cards";
 import { statusName, validId } from "../../shared";
 import { AuthButton } from "../../auth";
+import { WalletPanel } from "../../dashboard/credentials";
+import DonateForm from "../../donate";
 
-async function Detail({ params }) {
+function ProjectDonation({ item, user, initiallyOpen }) {
+  const { horizonUrl, asset, accounts } = getStellarConfig();
+  return (
+    <DonateForm
+      key={item.id}
+      campaign={{ id: item.id, title: item.title, goal_cop: item.goal_cop, raised: item.raised }}
+      asset={{ code: asset.code, copPerToken: asset.copPerToken }}
+      horizonUrl={horizonUrl}
+      directEnabled={Boolean(item.trustless_contract_id)}
+      foundationEnabled={Boolean(accounts.foundation)}
+      walletLinked={Boolean(user.stellar_address)}
+      initiallyOpen={initiallyOpen}
+      wallet={<WalletPanel address={user.stellar_address} />}
+    />
+  );
+}
+
+async function Detail({ params, searchParams }) {
   const campaignId = validId((await params).campaignId);
   const p = await project({ params: { campaignId } }).catch((error) => {
     if (error.status === 404) notFound();
     throw error;
   });
   const user = await session();
+  const initiallyOpen = (await searchParams).aportar === "1";
   return (
-    <div className="stack max-w-reading mx-auto w-full">
-      <Link
-        className="inline-link inline-flex items-center gap-1 self-start"
-        href={"/organizations/" + p.org_id}
-      >
-        <Icon name="groups" size="sm" />
-        {p.organization}
-      </Link>
-      <h1>{p.title}</h1>
-      <div className="flex flex-wrap gap-group">
-        <CredentialBadge status={p.credential_status} />
-        <Text as="span" variant="label-lg" tone="muted">
-          {p.category} · Campaña {statusName(p.status).toLowerCase()}
-        </Text>
-      </div>
-      <Text variant="body-lg">{p.public_summary}</Text>
-      <Balance item={p} summary={false} />
-      <Figures item={p} />
-      {p.status === "Active" && user?.role === "donor" && (
-        <Link
-          className="action self-start"
-          href={"/dashboard/donor/donate/" + p.id}
-        >
-          Apoyar este proyecto
-        </Link>
-      )}
-      {p.status === "Active" && !user && (
-        <AuthButton className="action self-start" projectId={p.id}>
-          Apoyar este proyecto
-        </AuthButton>
-      )}
-
-      <section className="panel stack" aria-labelledby="trazabilidad">
-        <h2 id="trazabilidad">Trazabilidad en Stellar Testnet</h2>
-        <div className="row">
-          <Text as="span" variant="body-md">
-            Despliegue del escrow por hitos
+    <article className="grid gap-page">
+      <header className="project-overview">
+        <div className="stack">
+          <Text variant="label-lg" tone="muted">
+            {p.category}
+            {p.status !== "Active" && ` · Campaña ${statusName(p.status).toLowerCase()}`}
           </Text>
-          <TxLink
-            href={p.deploy_tx_url}
-            label="Ver despliegue"
-            pending="Escrow simulado en la demo"
-          />
+          <h1>{p.title}</h1>
+          <Text variant="body-lg" className="max-w-reading">{p.public_summary}</Text>
+          <div className="flex flex-wrap items-center gap-group">
+            <Link
+              className="inline-link inline-flex items-center gap-group type-label-lg"
+              href={"/organizations/" + p.org_id}
+            >
+              <Icon name="groups" size="sm" />
+              {p.organization}
+            </Link>
+            <CredentialBadge status={p.credential_status} />
+          </div>
+          {p.deploy_tx_url && <TxLink href={p.deploy_tx_url} label="Ver despliegue en Stellar" />}
         </div>
-        <a
-          className="inline-link self-start"
-          href="/api/v1/public/reports/impact.pdf"
-        >
-          Informe de impacto imprimible
-        </a>
-      </section>
-
-      <h2>Hitos</h2>
-      {!p.milestones.length && (
-        <Text variant="body-md" tone="muted">
-          Este proyecto aún no tiene hitos publicados.
-        </Text>
-      )}
-      <ol className="stack">
-        {p.milestones.map((m, index) => (
-          <li className="panel stack" key={m.id}>
+        <section className="project-funding stack" aria-label="Financiación del proyecto">
+          <div>
+            <Text variant="label-md" tone="muted">Recaudado</Text>
+            <p className="type-headline-md type-emphasis">{cop(p.raised)}</p>
+          </div>
+          <div className="grid gap-group">
+            <Balance item={p} summary={false} />
             <div className="row">
-              <strong>
-                {index + 1}. {m.title}
-              </strong>
-              <Text as="span" variant="label-lg">
-                {cop(m.amount_cop)} · {statusName(m.status)}
-              </Text>
+              <Text variant="label-md" tone="muted">Meta {cop(p.goal_cop)}</Text>
+              {p.released > 0 && (
+                <Text variant="label-md" tone="muted">{cop(p.released)} liberados</Text>
+              )}
             </div>
-            {m.evidence_hash && (
-              <Text variant="body-sm" tone="muted" className="break-all">
-                Huella SHA-256 de la evidencia · {m.evidence_hash}
-              </Text>
-            )}
-            {m.status === "Released" && (
-              <TxLink
-                href={m.release_tx_url}
-                label="Ver liberación en Testnet"
-                pending="Liberación simulada en la demo"
-              />
-            )}
-          </li>
-        ))}
-      </ol>
-      <Text variant="body-sm" tone="muted">
-        Las evidencias, facturas y datos de los donantes son privados. Aquí solo
-        se publica la huella criptográfica de cada entrega.
-      </Text>
-    </div>
+          </div>
+          {p.status === "Active" && user?.role === "donor" && (
+            <ProjectDonation item={p} user={user} initiallyOpen={initiallyOpen} />
+          )}
+          {p.status === "Active" && !user && (
+            <AuthButton className="action self-start" projectId={p.id}>
+              Apoyar este proyecto
+            </AuthButton>
+          )}
+        </section>
+      </header>
+
+      <section className="stack" aria-labelledby="hitos-proyecto">
+        <div className="row">
+          <h2 id="hitos-proyecto">Hitos</h2>
+          <a className="inline-link type-label-lg" href="/api/v1/public/reports/impact.pdf">
+            Ver informe de impacto
+          </a>
+        </div>
+        {p.milestones.length ? (
+          <ol className="milestones" role="list">
+            {p.milestones.map((milestone) => (
+              <li className="milestone-row" key={milestone.id}>
+                <h3>{milestone.title}</h3>
+                <p className="milestone-amount type-body-md tabular-nums">
+                  {cop(milestone.amount_cop)}
+                </p>
+                <p className="type-label-md text-text-muted text-end">
+                  {statusName(milestone.status)}
+                </p>
+                {milestone.evidence_hash && (
+                  <details className="type-body-sm">
+                    <summary>Ver huella de la evidencia</summary>
+                    <code className="break-all">{milestone.evidence_hash}</code>
+                  </details>
+                )}
+                {milestone.status === "Released" && milestone.release_tx_url && (
+                  <TxLink href={milestone.release_tx_url} label="Ver liberación en Stellar" />
+                )}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <Text variant="body-md" tone="muted">Este proyecto aún no tiene hitos publicados.</Text>
+        )}
+      </section>
+    </article>
   );
 }
 

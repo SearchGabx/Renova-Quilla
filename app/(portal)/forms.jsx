@@ -1,35 +1,14 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@quilla-design/ui/Button";
-import Input from "@quilla-design/ui/Input";
 import Icon from "@quilla-design/ui/Icon";
+import Input from "@quilla-design/ui/Input";
 import PasswordField from "@quilla-design/ui/PasswordField";
 import FormError from "@quilla-design/ui/FormError";
-import ThemeModal from "@quilla-design/modals/ThemeModal";
 import { useToast } from "@quilla-design/contexts/ToastContext";
 import { useAsyncAction } from "@quilla-design/hooks/useAsyncAction";
 import { destination } from "@/lib/navigation";
-
-export function Appearance() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  return (
-    <>
-      <Button
-        ref={ref}
-        aria-label="Apariencia"
-        variant="ghost"
-        iconOnly
-        shape="pill"
-        onClick={() => setOpen(true)}
-      >
-        <Icon name="contrast" size="lg" />
-      </Button>
-      <ThemeModal open={open} triggerRef={ref} onClose={() => setOpen(false)} />
-    </>
-  );
-}
 
 export function Action({
   path,
@@ -88,30 +67,26 @@ export function Action({
 
 const accountTypes = [
   ["donor", "Donante", "favorite"],
-  ["org", "Organización comunitaria", "groups"],
+  ["org", "Organización", "groups"],
 ];
 
-export function Access({ register = false, projectId }) {
+export function Access({ register = false, projectId, receiptId }) {
   const [role, setRole] = useState("donor");
   return (
     <Action
       path={register ? "/auth/register" : "/auth/login"}
       label={register ? "Crear cuenta" : "Ingresar"}
       pending={register ? "Creando cuenta…" : "Ingresando…"}
-      redirectTo={(user) => destination(user.role, projectId)}
+      redirectTo={(user) => destination(user.role, { projectId, receiptId })}
     >
       {register && (
         <>
           {/* El administrador se crea fuera del registro: solo donante u organización */}
           <input type="hidden" name="role" value={role} />
-          <div
-            role="group"
-            aria-labelledby="account-type"
-            className="flex w-full flex-col gap-1"
-          >
-            <span id="account-type" className="type-body-sm text-text-muted">
+          <fieldset className="min-w-0">
+            <legend className="mb-group type-body-sm text-text-muted">
               Tipo de cuenta
-            </span>
+            </legend>
             <div className="flex flex-wrap gap-group">
               {accountTypes.map(([value, text, icon]) => (
                 <Button
@@ -122,12 +97,12 @@ export function Access({ register = false, projectId }) {
                   aria-pressed={role === value}
                   onClick={() => setRole(value)}
                 >
-                  <Icon name={icon} />
+                  <Icon name={icon} filled={false} />
                   {text}
                 </Button>
               ))}
             </div>
-          </div>
+          </fieldset>
           {role === "org" && (
             <Input
               label="Nombre público de la organización"
@@ -144,10 +119,12 @@ export function Access({ register = false, projectId }) {
         name="email"
         type="email"
         autoComplete="email"
+        autoCapitalize="none"
+        spellCheck={false}
         required
       />
       <PasswordField
-        label="Contraseña · mínimo 8 caracteres"
+        label={register ? "Contraseña (mínimo 8 caracteres)" : "Contraseña"}
         minLength={8}
         maxLength={72}
         name="password"

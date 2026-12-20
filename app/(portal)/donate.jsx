@@ -1,18 +1,18 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@quilla-design/ui/Button";
 import Input from "@quilla-design/ui/Input";
-import Select from "@quilla-design/ui/Select";
 import Icon from "@quilla-design/ui/Icon";
 import FormError from "@quilla-design/ui/FormError";
 import Modal from "@quilla-design/modals/Modal";
+import { formatCopEdit, parseCopInput } from "@/lib/cop-input";
 import { cop } from "@/lib/navigation";
 import { WalletError, signWithVarial, submitToTestnet } from "./wallet";
 
 const channels = [
-  { value: "DirectToOrg", label: "Directo al proyecto" },
-  { value: "ViaFoundation", label: "A través de Reciclando Sonrisas" },
+  { value: "DirectToOrg", label: "Directo al proyecto", icon: "volunteer_activism" },
+  { value: "ViaFoundation", label: "A través de Reciclando Sonrisas", icon: "groups" },
 ];
 
 // COP → token de prueba con la misma aritmética del backend: BigInt en stroops, redondeo HALF_UP.
@@ -43,26 +43,49 @@ const CONFIRM_TRIES = 6;
 const CONFIRM_WAIT_MS = 2500;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export default function DonateForm({ campaign, asset, horizonUrl, simulated }) {
+export default function DonateForm({
+  campaign, asset, horizonUrl, directEnabled, foundationEnabled, walletLinked, initiallyOpen, wallet,
+}) {
   const [amount, setAmount] = useState("");
-  const [channel, setChannel] = useState("DirectToOrg");
+  const [channel, setChannel] = useState(directEnabled ? "DirectToOrg" : "ViaFoundation");
   const [legalName, setLegalName] = useState("");
   const [idDoc, setIdDoc] = useState("");
-  const [open, setOpen] = useState(false);
-  const [step, setStep] = useState("review");
+  const [open, setOpen] = useState(initiallyOpen);
+  const [step, setStep] = useState("form");
   const [message, setMessage] = useState("");
   // hash ya enviado a Testnet cuya conciliación falló: se reintenta sin volver a firmar
   const [pending, setPending] = useState(null);
   const router = useRouter();
   const busy = useRef(false);
-  const reviewRef = useRef(null);
+  const triggerRef = useRef(null);
+  const titleRef = useRef(null);
+  const titleId = useId();
+  const amountId = useId();
   // una clave por revisión: si el mismo aporte se prepara dos veces, el backend devuelve la misma intención
   const idempotencyKey = useRef(null);
 
+  const availableChannels = channels.filter(({ value }) =>
+    value === "DirectToOrg" ? directEnabled : foundationEnabled,
+  );
+  const selectedChannel = availableChannels.find(({ value }) => value === channel);
   const via = channel === "ViaFoundation";
-  const amountCop = Number(amount);
+  const amountCop = parseCopInput(amount);
+  const remaining = Math.max(campaign.goal_cop - campaign.raised, 0);
+  const amountError = remaining === 0
+    ? "El proyecto ya alcanzó su meta."
+    : amount && !amountCop
+      ? "Escribe un monto mayor a cero en pesos enteros."
+      : amountCop > remaining
+        ? `El aporte máximo es ${cop(remaining)}.`
+        : "";
   const token = tokenAmount(amountCop, asset.copPerToken);
   const path = "/api/v1/projects/" + campaign.id + "/donations";
+  const editing = step === "form";
+  const locked = BUSY.has(step) || step === "done";
+
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, [editing]);
 
   const post = async (body) => {
     const response = await fetch(path, {
@@ -123,18 +146,21 @@ export default function DonateForm({ campaign, asset, horizonUrl, simulated }) {
   };
 
   const run = async () => {
-    if (busy.current) return; // bloquea el doble envío aunque lleguen dos clics seguidos
+    if (busy.current || !walletLinked || !selectedChannel) return;
     busy.current = true;
     setMessage("");
     try {
       setStep("preparing");
       const data = await post({
+        action: "prepare",
         donation_channel: channel,
         amount_cop: amountCop,
         ...(via ? { donor_legal_name: legalName, donor_id_doc: idDoc } : {}),
-        ...(simulated ? {} : { idempotency_key: idempotencyKey.current }),
+        idempotency_key: idempotencyKey.current,
       });
-      if (!data.unsigned_xdr || !data.intent_id) return finish(data); // demo: aporte simulado
+      if (data.network !== "TESTNET" || !data.unsigned_xdr || !data.intent_id) {
+        throw new Error("Renova no pudo preparar la firma del aporte en Stellar Testnet.");
+      }
 
       setStep("signing");
       let signed;
@@ -197,169 +223,262 @@ export default function DonateForm({ campaign, asset, horizonUrl, simulated }) {
     }
   };
 
+  const changeAmount = (event) => {
+    const input = event.currentTarget;
+    const { inputType, data } = event.nativeEvent;
+    const next = formatCopEdit({
+      value: input.value,
+      previous: amount,
+      inputType,
+      data,
+      caret: input.selectionStart ?? input.value.length,
+    });
+    if (next.value !== input.value) {
+      requestAnimationFrame(() => {
+        if (document.activeElement === input && input.value === next.value) {
+          input.setSelectionRange(next.caret, next.caret);
+        }
+      });
+    }
+    setAmount(next.value);
+  };
+
   const review = (event) => {
     event.preventDefault();
+    if (!walletLinked || !selectedChannel || !amountCop || amountError) return;
     setStep("review");
     setMessage("");
-    setPending(null);
     idempotencyKey.current = crypto.randomUUID();
-    setOpen(true);
   };
 
   const close = () => {
-    if (!BUSY.has(step) && step !== "done") setOpen(false);
+    if (busy.current || locked) return;
+    setOpen(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("aportar")) {
+      url.searchParams.delete("aportar");
+      window.history.replaceState(null, "", url);
+    }
   };
-
-  const remaining = Math.max(campaign.goal_cop - campaign.raised, 0);
 
   return (
     <>
-      <form className="stack" onSubmit={review}>
-        <Input
-          name="amount_cop"
-          label="Aporte en COP"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={remaining || undefined}
-          step={1}
-          required
-          value={amount}
-          onChange={setAmount}
-        />
-        <p className="type-body-sm text-text-muted" aria-live="polite">
-          {token
-            ? `Equivale a ${token} ${asset.code} de prueba (1 ${asset.code} = ${cop(asset.copPerToken)}).`
-            : `Falta por recaudar ${cop(remaining)}.`}
-        </p>
-        <Select
-          label="Canal de aporte"
-          options={channels}
-          value={channel}
-          onChange={setChannel}
-        />
-        {via ? (
-          <div className="stack">
-            <p className="type-body-md">
-              Reciclando Sonrisas recibe el aporte en su cuenta puente y lo
-              traslada al escrow del proyecto. Podrás pedir certificado fiscal
-              después de su revisión manual.
-            </p>
-            <Input
-              name="donor_legal_name"
-              label="Nombre o razón social"
-              autoComplete="name"
-              required
-              minLength={2}
-              maxLength={120}
-              value={legalName}
-              onChange={setLegalName}
-            />
-            <Input
-              name="donor_id_doc"
-              label="Documento de identidad o NIT"
-              required
-              minLength={4}
-              maxLength={30}
-              value={idDoc}
-              onChange={setIdDoc}
-            />
-          </div>
-        ) : (
-          <p className="type-body-md">
-            El aporte va directo al escrow del proyecto. Recibirás un
-            comprobante sin beneficio fiscal y no pedimos tus datos.
-          </p>
-        )}
-        <Button ref={reviewRef} type="submit" shape="pill" variant="action">
-          Revisar aporte
-        </Button>
-      </form>
-
-      <Modal open={open} onClose={close} triggerRef={reviewRef}>
-        <div className="stack w-[min(28rem,86vw)]">
-          <h2 id="donate-title" className="type-title-lg">
-            Confirma tu aporte
-          </h2>
-          <dl className="figures">
-            <div>
-              <dt className="type-label-md text-text-muted">Proyecto</dt>
-              <dd className="type-title-md">{campaign.title}</dd>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="action self-start"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        Apoyar este proyecto
+      </button>
+      <Modal
+        open={open}
+        onClose={close}
+        triggerRef={triggerRef}
+        labelledBy={titleId}
+        className="portal-form-dialog"
+      >
+        <div className="portal grid gap-page">
+          <header className="flex items-start justify-between gap-block">
+            <div className="grid gap-group">
+              <h2
+                ref={titleRef}
+                id={titleId}
+                tabIndex={-1}
+                className="form-dialog-title type-headline-md type-emphasis"
+              >
+                {editing ? "Apoyar este proyecto" : "Confirma tu aporte"}
+              </h2>
+              <p className="type-body-md text-text-muted">{campaign.title}</p>
             </div>
-            <div>
-              <dt className="type-label-md text-text-muted">Monto</dt>
-              <dd className="type-title-md">{cop(amountCop || 0)}</dd>
-            </div>
-            <div>
-              <dt className="type-label-md text-text-muted">Token de prueba</dt>
-              <dd className="type-title-md">
-                {token ?? "—"} {asset.code}
-              </dd>
-            </div>
-            <div>
-              <dt className="type-label-md text-text-muted">Canal</dt>
-              <dd className="type-title-md">
-                {channels.find((c) => c.value === channel).label}
-              </dd>
-            </div>
-          </dl>
-          <p className="type-body-sm text-text-muted">
-            {simulated
-              ? "Demo local: no se abre Varial y el aporte queda simulado, sin fondos reales."
-              : "Firmarás en Varial Wallet sobre Stellar Testnet. Renova nunca ve tu clave."}
-          </p>
-
-          <div role="status" aria-live="polite" className="stack">
-            {stepText[step] && (
-              <p className="type-body-md inline-flex items-center gap-group">
-                <Icon name={step === "done" ? "check_circle" : "hourglass_top"} />
-                {stepText[step]}
-              </p>
-            )}
-            {step === "cancelled" && (
-              <p className="type-body-md">
-                Firma cancelada. Puedes revisar los datos o intentarlo de nuevo.
-              </p>
-            )}
-            {step === "unconfirmed" && pending && (
-              <p className="type-body-md break-all">
-                Enviaste la transacción {pending.txHash} a Stellar Testnet, pero
-                todavía no podemos confirmarla. Espera unos segundos y reintenta:
-                no se cobrará dos veces.
-              </p>
-            )}
-          </div>
-          <FormError>{message}</FormError>
-
-          <div className="row">
             <Button
+              variant="ghost"
               shape="pill"
-              disabled={BUSY.has(step) || step === "done"}
+              iconOnly
+              className="shrink-0"
+              aria-label="Cerrar"
+              disabled={locked}
               onClick={close}
             >
-              {step === "cancelled" || step === "error" ? "Editar aporte" : "Volver"}
+              <Icon name="close" filled={false} />
             </Button>
-            {step === "unconfirmed" ? (
-              <Button shape="pill" variant="action" onClick={retryConfirm}>
-                Reintentar confirmación
-              </Button>
-            ) : (
-              <Button
-                shape="pill"
-                variant="action"
-                disabled={BUSY.has(step) || step === "done" || !token}
-                onClick={run}
-              >
-                {BUSY.has(step)
-                  ? "Procesando…"
-                  : step === "cancelled" || step === "error"
-                    ? "Intentar de nuevo"
-                    : simulated
-                      ? "Confirmar aporte simulado"
-                      : "Firmar en Varial"}
-              </Button>
-            )}
-          </div>
+          </header>
+
+          {availableChannels.length === 0 ? (
+            <p className="type-body-md">Este proyecto aún no tiene un canal habilitado en Testnet.</p>
+          ) : !walletLinked ? (
+            <div className="stack">
+              <p className="type-body-md">Vincula tu Varial Wallet para aportar en Stellar Testnet.</p>
+              {wallet}
+            </div>
+          ) : editing ? (
+            <>
+              {wallet}
+              <form className="stack" onSubmit={review}>
+                <div className="grid gap-group">
+                  <label htmlFor={amountId} className="type-body-sm text-text-muted">
+                    Monto del aporte
+                  </label>
+                  <div className="relative">
+                    <span aria-hidden="true" className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 type-title-md text-primary">$</span>
+                    <input
+                      id={amountId}
+                      name="amount_cop"
+                      className="donation-field donation-amount mott-field w-full type-title-lg tabular-nums"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      required
+                      aria-invalid={Boolean(amountError)}
+                      aria-describedby={`${amountId}-hint`}
+                      value={amount}
+                      onChange={changeAmount}
+                    />
+                    <span className="pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 type-label-md text-text-muted">COP</span>
+                  </div>
+                  <p
+                    id={`${amountId}-hint`}
+                    className={amountError ? "type-body-sm text-danger" : "type-body-sm text-text-muted"}
+                    aria-live="polite"
+                  >
+                    {amountError || (token
+                      ? `Equivale a ${token} ${asset.code} de prueba (1 ${asset.code} = ${cop(asset.copPerToken)}).`
+                      : `Falta por recaudar ${cop(remaining)}.`)}
+                  </p>
+                </div>
+                <label className="grid gap-1">
+                  <span className="type-body-sm text-text-muted">Canal de aporte</span>
+                  <span className="relative">
+                    <span className="pointer-events-none absolute start-3 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-secondary-soft text-on-secondary-soft">
+                      <Icon name={selectedChannel?.icon} size="sm" />
+                    </span>
+                    <select
+                      className="donation-field donation-channel mott-field w-full appearance-none truncate type-body-md"
+                      value={channel}
+                      onChange={(event) => setChannel(event.target.value)}
+                    >
+                      {availableChannels.map(({ value, label }) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                    <Icon
+                      name="expand_more"
+                      size="sm"
+                      className="donation-chevron pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 text-primary"
+                    />
+                  </span>
+                </label>
+                {via ? (
+                  <div className="stack">
+                    <p className="type-body-md">
+                      Reciclando Sonrisas recibe el aporte en Testnet. El monto se suma
+                      al proyecto cuando se confirma el traslado a su contrato.
+                    </p>
+                    <Input
+                      name="donor_legal_name"
+                      label="Nombre o razón social"
+                      autoComplete="name"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={legalName}
+                      onChange={setLegalName}
+                    />
+                    <Input
+                      name="donor_id_doc"
+                      label="Documento de identidad o NIT"
+                      required
+                      minLength={4}
+                      maxLength={30}
+                      value={idDoc}
+                      onChange={setIdDoc}
+                    />
+                  </div>
+                ) : (
+                  <p className="type-body-md">
+                    El aporte va directo al escrow del proyecto. Recibirás un
+                    comprobante sin beneficio fiscal y no pedimos tus datos.
+                  </p>
+                )}
+                <Button type="submit" shape="pill" variant="action" disabled={Boolean(amountError) || !selectedChannel}>
+                  Revisar aporte
+                </Button>
+              </form>
+            </>
+          ) : (
+            <div className="stack">
+              <dl className="figures">
+                <div>
+                  <dt className="type-label-md text-text-muted">Monto</dt>
+                  <dd className="type-title-md">{cop(amountCop || 0)}</dd>
+                </div>
+                <div>
+                  <dt className="type-label-md text-text-muted">Token de prueba</dt>
+                  <dd className="type-title-md">
+                    {token ?? "—"} {asset.code}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="type-label-md text-text-muted">Canal</dt>
+                  <dd className="type-title-md">
+                    {selectedChannel?.label}
+                  </dd>
+                </div>
+              </dl>
+              <p className="type-body-sm text-text-muted">
+                Firmarás en Varial Wallet sobre Stellar Testnet.
+              </p>
+
+              <div role="status" aria-live="polite" className="stack">
+                {stepText[step] && (
+                  <p className="type-body-md inline-flex items-center gap-group">
+                    <Icon name={step === "done" ? "check_circle" : "hourglass_top"} />
+                    {stepText[step]}
+                  </p>
+                )}
+                {step === "cancelled" && (
+                  <p className="type-body-md">
+                    Firma cancelada. Puedes revisar los datos o intentarlo de nuevo.
+                  </p>
+                )}
+                {step === "unconfirmed" && pending && (
+                  <p className="type-body-md break-all">
+                    Enviaste la transacción {pending.txHash} a Stellar Testnet, pero
+                    todavía no podemos confirmarla. Espera unos segundos y reintenta:
+                    no se cobrará dos veces.
+                  </p>
+                )}
+              </div>
+              <FormError>{message}</FormError>
+
+              <div className="row">
+                {step !== "unconfirmed" && (
+                  <Button shape="pill" disabled={locked} onClick={() => setStep("form")}>
+                    Editar aporte
+                  </Button>
+                )}
+                {step === "unconfirmed" ? (
+                  <Button shape="pill" variant="action" onClick={retryConfirm}>
+                    Reintentar confirmación
+                  </Button>
+                ) : (
+                  <Button
+                    shape="pill"
+                    variant="action"
+                    disabled={locked || !token || !selectedChannel}
+                    onClick={run}
+                  >
+                    {BUSY.has(step)
+                      ? "Procesando…"
+                      : step === "cancelled" || step === "error"
+                        ? "Intentar de nuevo"
+                        : "Firmar en Varial"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
     </>

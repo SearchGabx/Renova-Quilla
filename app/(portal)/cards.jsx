@@ -127,29 +127,69 @@ const symbols = {
   Educación: "auto_stories",
 };
 
-export function ProjectCard({ item, href }) {
+function ListingCard({
+  href, icon, label, title, heading: Heading, children, footer,
+}) {
   return (
-    <Link className="panel stack" href={href}>
+    <Link className="listing-card panel stack" href={href}>
       <div className="row">
         <span className="symbol">
-          <Icon name={symbols[item.category] ?? "volunteer_activism"} size="lg" />
+          <Icon name={icon} size="lg" />
         </span>
-        <Text as="span" variant="label-lg">
-          {item.category}
+        <Text as="span" variant="label-md" tone="muted">
+          {label}
         </Text>
       </div>
-      <h3>{item.title}</h3>
-      <Text variant="body-md" tone="muted" className="flex-1">
-        {item.public_summary}
-      </Text>
-      {item.credential_status && <CredentialBadge status={item.credential_status} />}
-      <Balance item={item} summary={false} />
-      <Figures item={item} />
-      <div className="row type-label-lg">
-        {item.organization}
-        <Icon name="arrow_outward" />
+      <Heading>{title}</Heading>
+      <div className="mt-auto grid gap-group">
+        {children}
+        <div className="row type-label-md">
+          {footer}
+          <Icon name="arrow_outward" />
+        </div>
       </div>
     </Link>
+  );
+}
+
+export function ProjectCard({ item, href, heading = "h3", children }) {
+  return (
+    <ListingCard
+      href={href}
+      icon={symbols[item.category] ?? "volunteer_activism"}
+      label={item.category}
+      title={item.title}
+      heading={heading}
+      footer={
+        <span>
+          <strong>{cop(item.raised)}</strong> de {cop(item.goal_cop)}
+        </span>
+      }
+    >
+      <Text variant="body-md" tone="muted" className="line-clamp-2 mb-group">
+        {item.public_summary}
+      </Text>
+      {children}
+      <Balance item={item} summary={false} />
+    </ListingCard>
+  );
+}
+
+export function OrganizationCard({ item }) {
+  const label = item.credential_status === "Active"
+    ? "Acreditada"
+    : credentialNames[item.credential_status];
+  return (
+    <ListingCard
+      href={"/organizations/" + item.id}
+      icon="groups"
+      label={label}
+      title={item.name}
+      heading="h2"
+      footer={
+        <span>{item.project_count === 1 ? "1 proyecto" : `${item.project_count} proyectos`}</span>
+      }
+    />
   );
 }
 
@@ -219,13 +259,13 @@ export function EmptyPanel({ children }) {
   );
 }
 
-export function ProjectList({ items, base = "/projects/", empty }) {
+export function ProjectList({ items, base = "/projects/", empty, heading }) {
   if (!items.length)
     return <EmptyPanel>{empty ?? "No hay proyectos disponibles."}</EmptyPanel>;
   return (
     <div className="cards">
       {items.map((item) => (
-        <ProjectCard key={item.id} item={item} href={base + item.id} />
+        <ProjectCard key={item.id} item={item} href={base + item.id} heading={heading} />
       ))}
     </div>
   );
