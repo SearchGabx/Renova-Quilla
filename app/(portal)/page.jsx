@@ -4,11 +4,14 @@ import Icon from "@quilla-design/ui/Icon";
 import { connection } from "next/server";
 import { projects } from "@/lib/server/projects";
 import { cop } from "@/lib/navigation";
+import { session } from "@/lib/server/session";
 import { ProjectList } from "./shared";
+import { AuthButton } from "./auth";
 
 async function Home() {
   await connection();
   const list = process.env.DATABASE_URL ? await projects() : [];
+  const user = process.env.DATABASE_URL ? await session() : null;
   const total = (key) => list.reduce((sum, p) => sum + p[key], 0);
   return (
     <div className="stack">
@@ -41,9 +44,11 @@ async function Home() {
       </section>
       <div className="row mt-card">
         <h2>Proyectos comunitarios</h2>
-        <Link className="inline-link" href="/register">
-          Crear cuenta
-        </Link>
+        {!user && (
+          <AuthButton mode="register" className="inline-link">
+            Crear cuenta
+          </AuthButton>
+        )}
       </div>
       <ProjectList items={list.slice(0, 3)} />
     </div>

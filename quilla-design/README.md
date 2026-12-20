@@ -22,6 +22,4 @@ hooks/       useAsyncAction, useModalLayer
 utils/       cn, maskEmail, scrollLock
 ```
 
-Ejecuta `npm run dev` y abre http://localhost:3000/docs para ver los ejemplos interactivos.
-
 La aplicación gestiona el acceso en /login y /register con la API de Next.js.

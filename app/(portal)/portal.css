@@ -223,3 +223,17 @@
     border-color: #999;
   }
 }
+
+/* AuthButton reutiliza .action e .inline-link sobre un <button>: sin borde ni fondo del navegador. */
+.portal button.action,
+.portal button.inline-link {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+.portal button.inline-link {
+  background: none;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}

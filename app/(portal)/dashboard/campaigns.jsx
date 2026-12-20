@@ -6,7 +6,6 @@ import Input from "@quilla-design/ui/Input";
 import Select from "@quilla-design/ui/Select";
 import Text from "@quilla-design/ui/Text";
 import FormError from "@quilla-design/ui/FormError";
-import Modal from "@quilla-design/modals/Modal";
 import { useToast } from "@quilla-design/contexts/ToastContext";
 import { useAsyncAction } from "@quilla-design/hooks/useAsyncAction";
 import { cop } from "@/lib/navigation";
@@ -16,6 +15,7 @@ import {
   submitSignedXdr,
 } from "@/lib/varial";
 import { ConfirmModal } from "./credentials";
+import { InvoiceModal } from "../invoice";
 
 const categories = [
   { value: "Cultura", label: "Cultura" },
@@ -255,6 +255,8 @@ export function MilestoneSupport({
   status,
   invoiceId,
   validationStatus,
+  project,
+  milestone,
 }) {
   const [docType, setDocType] = useState("quote");
   const [nit, setNit] = useState("");
@@ -266,7 +268,7 @@ export function MilestoneSupport({
   const [fileError, setFileError] = useState("");
   const [progress, setProgress] = useState(0);
   const [xmlOpen, setXmlOpen] = useState(false);
-  const [xmlBody, setXmlBody] = useState("");
+  const [xmlDoc, setXmlDoc] = useState(null);
   const xmlTrigger = useRef(null);
   const { loading, error, run, setError } = useAsyncAction();
   const toast = useToast();
@@ -309,7 +311,7 @@ export function MilestoneSupport({
   const consultXml = () =>
     run(async () => {
       const doc = await api(path + "/invoice-xml", "GET");
-      setXmlBody(doc.xml);
+      setXmlDoc(doc);
       setXmlOpen(true);
     });
 
@@ -355,10 +357,23 @@ export function MilestoneSupport({
     });
 
   if (closed) {
+    // hito cerrado: solo se consulta el soporte, pero el modal también debe montarse aquí
     return invoiceId ? (
-      <Button quiet onClick={consultXml} disabled={loading}>
-        Consultar XML · {validationStatus}
-      </Button>
+      <>
+        <Button ref={xmlTrigger} quiet onClick={consultXml} disabled={loading}>
+          Ver soporte · {validationStatus}
+        </Button>
+        <FormError>{error}</FormError>
+      <InvoiceModal
+        open={xmlOpen}
+        triggerRef={xmlTrigger}
+        onClose={() => setXmlOpen(false)}
+        xml={xmlDoc?.xml}
+        status={xmlDoc?.validation_status}
+        project={project}
+        milestone={milestone}
+      />
+      </>
     ) : null;
   }
 
@@ -410,7 +425,7 @@ export function MilestoneSupport({
       </Button>
       {invoiceId && (
         <Button ref={xmlTrigger} quiet disabled={loading} onClick={consultXml}>
-          Consultar XML · {validationStatus}
+          Ver soporte · {validationStatus}
         </Button>
       )}
       {canSubmitEvidence && (
@@ -457,26 +472,15 @@ export function MilestoneSupport({
         </>
       )}
       <FormError>{error}</FormError>
-      <Modal
+      <InvoiceModal
         open={xmlOpen}
         triggerRef={xmlTrigger}
         onClose={() => setXmlOpen(false)}
-        className="w-[28rem] rounded-[32px]"
-      >
-        <div className="flex flex-col gap-page">
-          <Text variant="headline-sm" as="h2">
-            XML privado
-          </Text>
-          <Text variant="body-md" tone="muted">
-            Este documento no es público. Solo lo ven la organización emisora y
-            la fundación.
-          </Text>
-          <pre className="overflow-auto type-body-sm">{xmlBody}</pre>
-          <Button quiet onClick={() => setXmlOpen(false)}>
-            Cerrar
-          </Button>
-        </div>
-      </Modal>
+        xml={xmlDoc?.xml}
+        status={xmlDoc?.validation_status}
+        project={project}
+        milestone={milestone}
+      />
     </div>
   );
 }

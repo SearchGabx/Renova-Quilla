@@ -6,13 +6,21 @@ import { demo } from "@/lib/server/db";
 import { home } from "@/lib/navigation";
 import { Appearance } from "./forms";
 import PortalChrome from "./chrome";
+import { AuthButton } from "./auth";
 import "./portal.css";
 
 async function Account() {
   const user = await session();
+  if (!user)
+    return (
+      <AuthButton className="action">
+        Ingresar
+        <Icon name="arrow_forward" />
+      </AuthButton>
+    );
   return (
-    <Link className="action" href={user ? home(user.role) : "/login"}>
-      {user ? "Mi panel" : "Ingresar"}
+    <Link className="action" href={home(user.role)}>
+      Mi panel
       <Icon name="arrow_forward" />
     </Link>
   );
@@ -30,9 +38,6 @@ export default function Portal({ children }) {
       <nav className="links flex gap-card type-label-lg">
         <Link href="/projects">Proyectos</Link>
         <Link href="/organizations">Organizaciones</Link>
-        {process.env.NODE_ENV === "development" && (
-          <Link href="/docs">Quilla Design</Link>
-        )}
       </nav>
       <div className="ml-auto flex items-center gap-group">
         <Appearance />

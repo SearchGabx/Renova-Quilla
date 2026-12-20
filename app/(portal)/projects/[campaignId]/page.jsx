@@ -14,6 +14,7 @@ import {
   TxLink,
 } from "../../cards";
 import { statusName, validId } from "../../shared";
+import { AuthButton } from "../../auth";
 
 async function Detail({ params }) {
   const campaignId = validId((await params).campaignId);
@@ -41,15 +42,18 @@ async function Detail({ params }) {
       <Text variant="body-lg">{p.public_summary}</Text>
       <Balance item={p} summary={false} />
       <Figures item={p} />
-      {p.status === "Active" && (!user || user.role === "donor") && (
+      {p.status === "Active" && user?.role === "donor" && (
         <Link
           className="action self-start"
-          href={
-            user ? "/dashboard/donor/donate/" + p.id : "/login?project=" + p.id
-          }
+          href={"/dashboard/donor/donate/" + p.id}
         >
           Apoyar este proyecto
         </Link>
+      )}
+      {p.status === "Active" && !user && (
+        <AuthButton className="action self-start" projectId={p.id}>
+          Apoyar este proyecto
+        </AuthButton>
       )}
 
       <section className="panel stack" aria-labelledby="trazabilidad">
