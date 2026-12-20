@@ -3,6 +3,7 @@ import Icon from "@quilla-design/ui/Icon";
 import Text from "@quilla-design/ui/Text";
 import Loading from "@quilla-design/ui/Loading";
 import { cop } from "@/lib/navigation";
+import { TxQrButton } from "./tx-qr";
 
 // Sin dependencias de servidor: lo usan las páginas y el filtro de cliente del directorio.
 
@@ -90,8 +91,14 @@ export function Figures({ item }) {
   );
 }
 
-// Enlace a una transacción confirmada. Sin hash (demo o pendiente) explica por qué no hay enlace.
-export function TxLink({ href, label, pending = "Sin transacción confirmada" }) {
+// Enlace a una transacción confirmada con su propia modal QR (solo hash, sin llave pública).
+// Sin hash (demo o pendiente) explica por qué no hay enlace.
+export function TxLink({
+  href,
+  label,
+  qrLabel,
+  pending = "Sin transacción confirmada",
+}) {
   if (!href)
     return (
       <Text as="span" variant="body-sm" tone="muted">
@@ -99,15 +106,18 @@ export function TxLink({ href, label, pending = "Sin transacción confirmada" })
       </Text>
     );
   return (
-    <a
-      className="inline-link inline-flex items-center gap-1"
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-    >
-      {label}
-      <Icon name="open_in_new" size="sm" />
-    </a>
+    <span className="inline-flex flex-wrap items-center gap-group">
+      <a
+        className="inline-link inline-flex items-center gap-1"
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {label}
+        <Icon name="open_in_new" size="sm" />
+      </a>
+      <TxQrButton href={href} label={qrLabel ?? label} />
+    </span>
   );
 }
 

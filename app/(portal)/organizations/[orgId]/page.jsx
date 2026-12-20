@@ -4,6 +4,7 @@ import Text from "@quilla-design/ui/Text";
 import { cop } from "@/lib/navigation";
 import { organization, projects } from "@/lib/server/projects";
 import { CredentialBadge, PageLoading, ProjectList } from "../../cards";
+import { TxQrButton } from "../../tx-qr";
 import { validId } from "../../shared";
 
 async function Organization({ params }) {
@@ -17,10 +18,18 @@ async function Organization({ params }) {
   return (
     <div className="stack">
       <h1>{org.name}</h1>
-      <CredentialBadge
-        status={org.credential_status}
-        href={org.credential_tx_url}
-      />
+      <div className="flex flex-wrap items-center gap-group">
+        <CredentialBadge
+          status={org.credential_status}
+          href={org.credential_tx_url}
+        />
+        {org.credential_tx_url && (
+          <TxQrButton
+            href={org.credential_tx_url}
+            label="Credencial RENOVA"
+          />
+        )}
+      </div>
       {org.credential_status === "Revoked" && (
         <Text variant="body-md" tone="muted">
           La credencial fue revocada: la organización conserva su historial,

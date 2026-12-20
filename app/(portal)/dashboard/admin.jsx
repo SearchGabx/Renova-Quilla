@@ -19,7 +19,7 @@ import {
   TreasuryFilters,
   XmlReview,
 } from "./admin-review";
-import { Figures } from "../cards";
+import { Figures, TxLink } from "../cards";
 
 function EmptyState({ children }) {
   return (
@@ -235,6 +235,25 @@ export default async function Admin({ user, page }) {
                 {cop(liquidity.locked_cop)} · pendiente en fundación{" "}
                 {cop(liquidity.pending_foundation_cop)}
               </Text>
+              {(escrow.escrow.deploy_explorer_url ||
+                escrow.escrow.cancel_explorer_url) && (
+                <div className="flex flex-wrap items-center gap-group">
+                  {escrow.escrow.deploy_explorer_url && (
+                    <TxLink
+                      href={escrow.escrow.deploy_explorer_url}
+                      label="Ver despliegue"
+                      qrLabel={"Despliegue · " + campaign.title}
+                    />
+                  )}
+                  {escrow.escrow.cancel_explorer_url && (
+                    <TxLink
+                      href={escrow.escrow.cancel_explorer_url}
+                      label="Ver cancelación"
+                      qrLabel={"Cancelación · " + campaign.title}
+                    />
+                  )}
+                </div>
+              )}
               {escrow.escrow.refund_policy && (
                 <Text variant="body-md">
                   Reembolso · {escrow.escrow.refund_policy}

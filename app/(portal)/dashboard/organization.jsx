@@ -13,7 +13,7 @@ import { cop } from "@/lib/navigation";
 import { ProjectList, statusName } from "../shared";
 import { AcademyDelivery, WalletPanel } from "./credentials";
 import { CampaignForm, DisputeAction, MilestoneSupport } from "./campaigns";
-import { Figures } from "../cards";
+import { Figures, TxLink } from "../cards";
 
 export const courses = {
   marketing: [
@@ -49,6 +49,13 @@ export default async function Organization({ user, page, id }) {
             ? "Estado comprobado en Stellar Testnet."
             : "Estado local de la demo. La verificación on-chain aparece cuando el contrato está configurado."}
         </Text>
+        {cred.explorer_url && (
+          <TxLink
+            href={cred.explorer_url}
+            label="Ver credencial en Testnet"
+            qrLabel="Credencial RENOVA"
+          />
+        )}
         <WalletPanel address={user.stellar_address} demo={demo} />
       </div>
     );
@@ -139,6 +146,13 @@ export default async function Organization({ user, page, id }) {
         Liquidez · saldo bloqueado {cop(escrow.locked)} · pendiente en fundación{" "}
         {cop(escrow.escrow.liquidity.pending_foundation_cop)}
       </Text>
+      {escrow.escrow.deploy_explorer_url && (
+        <TxLink
+          href={escrow.escrow.deploy_explorer_url}
+          label="Ver despliegue del escrow"
+          qrLabel="Despliegue del escrow"
+        />
+      )}
       {queue.map((m) => {
         const path = "/projects/" + id + "/milestones/" + m.id;
         return (
