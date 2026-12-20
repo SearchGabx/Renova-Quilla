@@ -214,12 +214,11 @@ function Report({ data }) {
         />
       </Section>
 
-      <footer className="row border-t border-border pt-block">
+      <footer className="border-t border-border pt-block">
         <Text variant="body-sm" tone="muted">
           Documento privado de Reciclando Sonrisas. No incluye evidencias ni el
           contenido de los XML.
         </Text>
-        <PrintButton />
       </footer>
     </>
   );
@@ -256,16 +255,18 @@ export default function PrivateReport({ data }) {
             >
               Informe privado · Ejecución presupuestal
             </h2>
-            <Button
-              variant="ghost"
-              shape="pill"
-              iconOnly
-              className="shrink-0"
-              aria-label="Cerrar informe"
-              onClick={() => setOpen(false)}
-            >
-              <Icon name="close" filled={false} />
-            </Button>
+            <div className="flex shrink-0 items-center gap-group">
+              <PrintButton />
+              <Button
+                variant="ghost"
+                shape="pill"
+                iconOnly
+                aria-label="Cerrar informe"
+                onClick={() => setOpen(false)}
+              >
+                <Icon name="close" filled={false} />
+              </Button>
+            </div>
           </header>
           <Report data={data} />
         </article>
