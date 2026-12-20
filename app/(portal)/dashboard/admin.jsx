@@ -9,6 +9,7 @@ import {
   getInvoice,
 } from "@/lib/server/milestones";
 import { donations, receipt } from "@/lib/server/donations";
+import { getStellarConfig } from "@/lib/server/stellar/config.js";
 import { cop, roleLabels } from "@/lib/navigation";
 import { courses } from "./organization";
 import { statusName } from "../shared";
@@ -142,7 +143,9 @@ async function OrganizationReview({ org, user }) {
     ownProjects({ user, params: { orgId: org.id } }),
   ]);
   const base = "/admin/orgs/" + org.id;
-  const active = org.credential_status === "Active";
+  const badgeConfigured = Boolean(getStellarConfig().badgeContractId);
+  const active = org.credential_status === "Active" &&
+    (!badgeConfigured || Boolean(org.credential_tx_hash));
   const approved = list.filter((m) => m.status === "approved").length;
   const toReview = list.filter((m) => m.status === "completed");
   return (
@@ -157,7 +160,9 @@ async function OrganizationReview({ org, user }) {
         </div>
         <StatusPill tone={credentialTone[org.credential_status]}>
           <Icon name="verified" size="sm" />
-          {statusName(org.credential_status)}
+          {org.credential_status === "Active" && !active
+            ? "Pendiente en Testnet"
+            : statusName(org.credential_status)}
         </StatusPill>
       </div>
 
@@ -243,7 +248,7 @@ async function OrganizationReview({ org, user }) {
           approvedCount={approved}
           adminWallet={user.stellar_address}
           orgWallet={org.stellar_address}
-          demo={demo}
+          demo={demo && !badgeConfigured}
         />
       </div>
     </li>
@@ -462,7 +467,7 @@ export default async function Admin({ user, page, id }) {
   if (page === "organizations") {
     if (id) return <AdminCampaignDetail user={user} id={id} />;
     const list = await rows(
-      `SELECT o.id,o.name,o.credential_status,u.stellar_address
+      `SELECT o.id,o.name,o.credential_status,o.credential_tx_hash,u.stellar_address
        FROM organizations o
        JOIN users u ON u.id = o.user_id
        ORDER BY o.name`,
@@ -524,7 +529,7 @@ export default async function Admin({ user, page, id }) {
           <SectionHeading title="Aportes" />
           {!detailed.length && <EmptyState>Aún no hay aportes.</EmptyState>}
           {detailed.length > 0 && (
-            <TreasuryFilters payments={detailed} campaigns={list} />
+            <TreasuryFilters payments={detailed} campaigns={list} demo={demo} />
           )}
         </section>
         <section className="grid gap-card">

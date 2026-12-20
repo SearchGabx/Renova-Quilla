@@ -23,7 +23,21 @@ import { InvoiceModal, InvoiceView } from "../invoice";
 
 export async function settleSigned(path, body) {
   let current = await api(path, "POST", body);
-  while (current.unsigned_xdr || current.next_phase) {
+  let escrowConfirmAttempts = 0;
+  while (current.unsigned_xdr || current.next_phase ||
+    (current.operation_type === "escrow_deploy" && current.status === "submitted")) {
+    if (current.operation_type === "escrow_deploy" && current.status === "submitted") {
+      if (escrowConfirmAttempts++ >= 4) {
+        throw new Error("El despliegue sigue pendiente en Stellar Testnet. Reintenta la confirmación.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      current = await api(path, "POST", {
+        intent_id: current.intent_id,
+        status: "confirmed",
+        tx_hash: current.tx_hash,
+      });
+      continue;
+    }
     if (!current.unsigned_xdr && current.next_phase) {
       current = await api(path, "POST", { phase: current.next_phase });
       continue;
@@ -33,11 +47,13 @@ export async function settleSigned(path, body) {
         current.unsigned_xdr,
         current.signer_address,
       );
-      const txHash = await submitSignedXdr(signed);
+      const submission = current.operation_type === "escrow_deploy"
+        ? { signed_xdr: signed }
+        : { tx_hash: await submitSignedXdr(signed) };
       current = await api(path, "POST", {
         intent_id: current.intent_id,
         status: "confirmed",
-        tx_hash: txHash,
+        ...submission,
       });
     } catch (error) {
       if (current.intent_id && error.rejected) {
@@ -54,6 +70,45 @@ export async function settleSigned(path, body) {
     }
   }
   return current;
+}
+
+export function DeployEscrowAction({ campaignId }) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef(null);
+  const { loading, error, run } = useAsyncAction();
+  const toast = useToast();
+  const router = useRouter();
+
+  const deploy = () =>
+    run(async () => {
+      const result = await settleSigned("/projects/" + campaignId + "/escrow", {});
+      if (!result.trustless_contract_id) {
+        throw new Error("El contrato todavía está pendiente de confirmación.");
+      }
+      setOpen(false);
+      toast.success("Escrow activado en Stellar Testnet.");
+      router.refresh();
+    });
+
+  return (
+    <>
+      <Button ref={triggerRef} variant="action" shape="pill" onClick={() => setOpen(true)}>
+        Activar escrow
+      </Button>
+      <ConfirmModal
+        open={open}
+        triggerRef={triggerRef}
+        title="¿Activar el escrow de esta campaña?"
+        body="Firma el despliegue con la wallet de la organización en Varial para habilitar los aportes y traslados."
+        confirmLabel="Activar escrow"
+        pendingLabel="Activando…"
+        loading={loading}
+        error={error}
+        onClose={() => setOpen(false)}
+        onConfirm={deploy}
+      />
+    </>
+  );
 }
 
 function fileToBase64(file) {

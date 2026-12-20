@@ -12,7 +12,7 @@ import { reviewQueue } from "@/lib/server/milestones";
 import { cop } from "@/lib/navigation";
 import { ProjectList, statusName } from "../shared";
 import { AcademyDelivery, WalletPanel } from "./credentials";
-import { DisputeAction, MilestoneSupport } from "./campaigns";
+import { DeployEscrowAction, DisputeAction, MilestoneSupport } from "./campaigns";
 import { CampaignForm } from "./campaign-wizard";
 import { Figures, TxLink } from "../cards";
 
@@ -155,8 +155,12 @@ export default async function Organization({ user, page, id }) {
   if (!id)
     return (
       <>
-        {user.credential_status === "Active" ? (
+        {user.credential_status === "Active" && user.stellar_address ? (
           <CampaignForm />
+        ) : user.credential_status === "Active" ? (
+          <Link className="inline-link" href="/dashboard/org/profile">
+            Vincula tu wallet de Testnet para crear campañas.
+          </Link>
         ) : user.credential_status === "Revoked" ? (
           <Text variant="body-md" tone="muted">
             La credencial está revocada. No puedes abrir campañas nuevas.
@@ -191,6 +195,20 @@ export default async function Organization({ user, page, id }) {
           </StatusPill>
         </header>
         <Figures item={item} />
+        {item.status === "Active" && !item.trustless_contract_id && (
+          <div className="flex flex-wrap items-center justify-between gap-block">
+            <Text variant="body-md" tone="muted">Escrow pendiente de activación</Text>
+            {user.stellar_address && user.credential_status === "Active" ? (
+              <DeployEscrowAction campaignId={item.id} />
+            ) : (
+              <Link className="inline-link" href="/dashboard/org/profile">
+                {user.stellar_address
+                  ? "Consulta tu credencial RENOVA"
+                  : "Vincula la wallet de la organización"}
+              </Link>
+            )}
+          </div>
+        )}
         {(pendingFoundation > 0 || escrow.escrow.deploy_explorer_url) && (
           <div className="flex flex-wrap items-center gap-block">
             {pendingFoundation > 0 && (

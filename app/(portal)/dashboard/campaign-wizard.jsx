@@ -49,6 +49,7 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
   const router = useRouter();
   const summaryId = useId();
   const stepNodes = useRef({});
+  const publicationKey = useRef(null);
 
   const { ref: viewportRef, shownKey: shown } = useContentSwap(step, {
     animate: open,
@@ -75,6 +76,7 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
   const canAdvance = valid[current.key] && !loading;
 
   const reset = () => {
+    publicationKey.current = null;
     setStep(0);
     setTitle("");
     setCategory("Cultura");
@@ -89,7 +91,10 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
 
   const submit = () =>
     run(async () => {
+      publicationKey.current ??= crypto.randomUUID();
       const created = await settleSigned("/projects", {
+        action: "prepare",
+        idempotency_key: publicationKey.current,
         title: title.trim(),
         category,
         public_summary: summary.trim(),
@@ -99,7 +104,10 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
           amount_cop: Number(m.amount),
         })),
       });
-      toast.success(created.simulated ? "Campaña creada en modo demo." : "Campaña creada.");
+      if (!created.trustless_contract_id) {
+        throw new Error("Confirma el escrow en Stellar Testnet para publicar la campaña.");
+      }
+      toast.success("Campaña publicada con escrow activo.");
       onClose();
       router.push("/dashboard/org/projects/" + created.id);
       router.refresh();

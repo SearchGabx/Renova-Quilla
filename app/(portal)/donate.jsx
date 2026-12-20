@@ -44,10 +44,10 @@ const CONFIRM_WAIT_MS = 2500;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function DonateForm({
-  campaign, asset, horizonUrl, directEnabled, foundationEnabled, walletLinked, initiallyOpen, wallet,
+  campaign, asset, horizonUrl, foundationEnabled, walletLinked, initiallyOpen, wallet,
 }) {
   const [amount, setAmount] = useState("");
-  const [channel, setChannel] = useState(directEnabled ? "DirectToOrg" : "ViaFoundation");
+  const [channel, setChannel] = useState("DirectToOrg");
   const [legalName, setLegalName] = useState("");
   const [idDoc, setIdDoc] = useState("");
   const [open, setOpen] = useState(initiallyOpen);
@@ -65,7 +65,7 @@ export default function DonateForm({
   const idempotencyKey = useRef(null);
 
   const availableChannels = channels.filter(({ value }) =>
-    value === "DirectToOrg" ? directEnabled : foundationEnabled,
+    value === "DirectToOrg" || foundationEnabled,
   );
   const selectedChannel = availableChannels.find(({ value }) => value === channel);
   const via = channel === "ViaFoundation";

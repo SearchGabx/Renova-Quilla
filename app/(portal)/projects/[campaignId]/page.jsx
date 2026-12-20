@@ -27,7 +27,6 @@ function ProjectDonation({ item, user, initiallyOpen }) {
       campaign={{ id: item.id, title: item.title, goal_cop: item.goal_cop, raised: item.raised }}
       asset={{ code: asset.code, copPerToken: asset.copPerToken }}
       horizonUrl={horizonUrl}
-      directEnabled={Boolean(item.trustless_contract_id)}
       foundationEnabled={Boolean(accounts.foundation)}
       walletLinked={Boolean(user.stellar_address)}
       initiallyOpen={initiallyOpen}
@@ -44,6 +43,8 @@ async function Detail({ params, searchParams }) {
   });
   const user = await session();
   const initiallyOpen = (await searchParams).aportar === "1";
+  const active = p.status === "Active";
+  const canReceive = active && p.escrow_status === "deployed" && Boolean(p.trustless_contract_id);
   return (
     <article className="grid gap-page">
       <header className="project-overview">
@@ -80,13 +81,18 @@ async function Detail({ params, searchParams }) {
               )}
             </div>
           </div>
-          {p.status === "Active" && user?.role === "donor" && (
+          {canReceive && user?.role === "donor" && (
             <ProjectDonation item={p} user={user} initiallyOpen={initiallyOpen} />
           )}
-          {p.status === "Active" && !user && (
+          {canReceive && !user && (
             <AuthButton className="action self-start" projectId={p.id}>
               Apoyar este proyecto
             </AuthButton>
+          )}
+          {active && !canReceive && (
+            <Text variant="body-md" tone="muted">
+              La campaña podrá recibir aportes cuando se active su escrow.
+            </Text>
           )}
         </section>
       </header>

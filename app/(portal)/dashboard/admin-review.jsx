@@ -379,7 +379,7 @@ function TxRow({ label, hash, title }) {
   );
 }
 
-export function TreasuryFilters({ payments, campaigns }) {
+export function TreasuryFilters({ payments, campaigns, demo }) {
   const [status, setStatus] = useState("all");
   const [channel, setChannel] = useState("all");
   const visible = payments.filter((item) => {
@@ -422,9 +422,14 @@ export function TreasuryFilters({ payments, campaigns }) {
         <ul className="record-list" role="list" aria-label="Aportes">
           {visible.map((item) => {
             const campaign = campaigns.find((entry) => entry.id === item.campaign_id);
-            const canForward =
-              item.receipt_status === "ReceivedByFoundation" &&
-              campaign?.status === "Active";
+            const hasEscrow = campaign?.escrow_status === "deployed" &&
+              Boolean(campaign.trustless_contract_id);
+            const acceptsForward = hasEscrow || (demo && item.simulated);
+            const forwardHint = campaign?.status !== "Active"
+              ? "El traslado requiere una campaña activa."
+              : acceptsForward
+                ? ""
+                : "La organización debe activar el escrow para habilitar el traslado.";
             const inEscrow = item.receipt_status !== "ReceivedByFoundation";
             return (
               <li key={item.id} className="record">
@@ -453,6 +458,7 @@ export function TreasuryFilters({ payments, campaigns }) {
                       }
                     >
                       {inEscrow ? "En escrow" : "En fundación"}
+                      {item.simulated && " · Simulado"}
                     </span>
                   </div>
                 </div>
@@ -465,15 +471,14 @@ export function TreasuryFilters({ payments, campaigns }) {
                   </div>
                 )}
                 {item.receipt_status === "ReceivedByFoundation" && (
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-end gap-group">
+                    {forwardHint && (
+                      <Text variant="body-sm" tone="muted">{forwardHint}</Text>
+                    )}
                     <ForwardAction
                       path={"/admin/donations/" + item.id + "/forward"}
-                      disabled={!canForward}
-                      hint={
-                        canForward
-                          ? ""
-                          : "Solo se traslada mientras la campaña sigue activa."
-                      }
+                      disabled={Boolean(forwardHint)}
+                      hint={forwardHint}
                     />
                   </div>
                 )}
