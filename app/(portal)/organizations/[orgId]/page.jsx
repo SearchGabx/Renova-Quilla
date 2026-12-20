@@ -5,6 +5,7 @@ import { organization, projects } from "@/lib/server/projects";
 import { CredentialBadge, PageLoading, ProjectList } from "../../cards";
 import { TxQrButton } from "../../tx-qr";
 import { validId } from "../../shared";
+import ImpactReport from "../../reports/impact-report";
 
 async function Organization({ params }) {
   const orgId = validId((await params).orgId);
@@ -43,9 +44,9 @@ async function Organization({ params }) {
       <section className="stack" aria-labelledby="proyectos-organizacion">
         <div className="row">
           <h2 id="proyectos-organizacion">Proyectos</h2>
-          <a className="inline-link type-label-lg" href="/api/v1/public/reports/impact.pdf">
-            Ver informe de impacto
-          </a>
+          <Suspense fallback={null}>
+            <ImpactReport />
+          </Suspense>
         </div>
         <ProjectList
           items={items}

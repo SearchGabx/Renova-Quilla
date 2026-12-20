@@ -1,14 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
-import Button from "@quilla-design/ui/Button";
+import { useEffect, useRef, useState } from "react";
 import FormError from "@quilla-design/ui/FormError";
 import Icon from "@quilla-design/ui/Icon";
-import Modal from "@quilla-design/modals/Modal";
 import Text from "@quilla-design/ui/Text";
 import { cop } from "@/lib/navigation";
 import { EmptyPanel } from "../cards";
-import { CopyHash, PrintButton } from "../receipt-tools";
+import { CopyHash } from "../receipt-tools";
+import { ReportFrame } from "../reports/report-dialog";
 
 const historyHref = "/dashboard/donor/donations";
 
@@ -60,7 +59,7 @@ function Transaction({ label, transaction, pending }) {
   );
 }
 
-function Receipt({ item }) {
+function Receipt({ item, onCertificate }) {
   const via = item.donation_channel === "ViaFoundation";
   const fiscal = via && item.tax_eligible && item.tax_validated && item.tax_validated_at;
   const issuedAt = new Date(item.issued_at);
@@ -125,20 +124,84 @@ function Receipt({ item }) {
 
       <footer className="row border-t border-border pt-block">
         {fiscal ? (
-          <a
+          <button
+            type="button"
             className="inline-link type-label-lg"
-            href={"/api/v1/donations/" + item.id + "/certificate"}
-            target="_blank"
-            rel="noreferrer"
+            data-print-hide=""
+            onClick={onCertificate}
           >
-            Abrir certificado fiscal
-          </a>
+            Ver certificado fiscal
+          </button>
         ) : via && !item.simulated ? (
           <Text variant="body-sm" tone="muted">Certificado fiscal en revisión por Reciclando Sonrisas.</Text>
         ) : (
           <Text variant="body-sm" tone="muted">Este comprobante no tiene validez fiscal.</Text>
         )}
-        <PrintButton />
+      </footer>
+    </>
+  );
+}
+
+// Certificado de donación: mismo formato del comprobante, con el titular validado.
+function Certificate({ item }) {
+  const validatedAt = new Date(item.tax_validated_at);
+  const issuedAt = new Date(item.issued_at);
+  const { directTx, transferTx } = item;
+  return (
+    <>
+      <section className="stack" aria-label="Datos del certificado">
+        <div className="row items-start">
+          <div className="grid gap-tight">
+            <Text variant="label-md" tone="muted">Valor donado</Text>
+            <p className="type-headline-lg type-emphasis tabular-nums">{cop(item.amount_cop)}</p>
+            <p className="type-title-md">{item.title}</p>
+          </div>
+          <span className="receipt-status">Validado por la fundación</span>
+        </div>
+        <dl className="figures">
+          <div>
+            <dt className="type-label-md text-text-muted">Titular</dt>
+            <dd className="type-body-md">{item.identity?.name ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="type-label-md text-text-muted">Documento</dt>
+            <dd className="type-body-md">{item.identity?.document ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="type-label-md text-text-muted">Organización</dt>
+            <dd className="type-body-md">{item.organization}</dd>
+          </div>
+          <div>
+            <dt className="type-label-md text-text-muted">Fecha del aporte</dt>
+            <dd className="type-body-md">
+              <time dateTime={issuedAt.toISOString()}>{receiptDate.format(issuedAt)}</time>
+            </dd>
+          </div>
+          <div>
+            <dt className="type-label-md text-text-muted">Validación fiscal</dt>
+            <dd className="type-body-md">
+              <time dateTime={validatedAt.toISOString()}>{receiptDate.format(validatedAt)}</time>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="stack border-t border-border pt-block">
+        <h3>Verificación en Stellar Testnet</h3>
+        <ul>
+          <Transaction label="Aporte a la fundación" transaction={directTx} pending="Pendiente de confirmación" />
+          <Transaction label="Traslado al proyecto" transaction={transferTx} pending="Pendiente de traslado por la fundación" />
+        </ul>
+        <Text variant="body-sm" tone="muted">
+          Los QR solo enlazan el hash de cada transacción y no incluyen llaves públicas.
+        </Text>
+      </section>
+
+      <footer className="border-t border-border pt-block">
+        <Text variant="body-sm" tone="muted">
+          Reciclando Sonrisas certifica que recibió esta donación a través de Renova y la trasladó al
+          proyecto indicado.
+        </Text>
       </footer>
     </>
   );
@@ -180,7 +243,9 @@ export default function DonationHistory({ list, initialReceipt = null }) {
   const [open, setOpen] = useState(Boolean(initialReceipt));
   const [item, setItem] = useState(initialReceipt);
   const [error, setError] = useState("");
-  const titleId = useId();
+  const [certificate, setCertificate] = useState(null);
+  const [certificateError, setCertificateError] = useState("");
+  const [view, setView] = useState("receipt");
   const triggerRef = useRef(null);
   const requestRef = useRef(null);
 
@@ -193,6 +258,8 @@ export default function DonationHistory({ list, initialReceipt = null }) {
     triggerRef.current = trigger;
     setItem(null);
     setError("");
+    setView("receipt");
+    setCertificate(null);
     setOpen(true);
 
     try {
@@ -206,6 +273,23 @@ export default function DonationHistory({ list, initialReceipt = null }) {
       if (!controller.signal.aborted) setItem(data);
     } catch (err) {
       if (!controller.signal.aborted) setError(err.message);
+    }
+  };
+
+  const openCertificate = async () => {
+    setView("certificate");
+    setCertificateError("");
+    if (certificate?.id === item.id) return;
+    setCertificate(null);
+    try {
+      const response = await fetch(`/api/v1/donations/${item.id}?view=certificado`);
+      const data = await response.json().catch(() => null);
+      if (!response.ok || data?.id !== item.id) {
+        throw new Error(data?.message ?? "No se pudo cargar el certificado.");
+      }
+      setCertificate(data);
+    } catch (err) {
+      setCertificateError(err.message);
     }
   };
 
@@ -225,36 +309,41 @@ export default function DonationHistory({ list, initialReceipt = null }) {
   return (
     <>
       <History list={list} onSelect={openReceipt} />
-      <Modal
+      <ReportFrame
         open={open}
         onClose={close}
         onCloseComplete={restoreHistory}
-        labelledBy={titleId}
-        className="portal-form-dialog receipt-dialog"
-      >
-        <article className="portal donation-receipt grid gap-card">
-          <header className="flex items-start justify-between gap-block">
-            <h2 id={titleId} className="form-dialog-title type-headline-md type-emphasis">
-              Comprobante de aporte
-            </h2>
-            <Button
-              variant="ghost"
-              shape="pill"
-              iconOnly
-              className="shrink-0"
-              aria-label="Cerrar comprobante"
-              onClick={close}
+        title={view === "certificate" ? "Certificado de donación" : "Comprobante de aporte"}
+        printable={view === "certificate" ? Boolean(certificate) : Boolean(item)}
+        leading={
+          view === "certificate" && (
+            <button
+              type="button"
+              className="inline-link type-label-lg justify-self-start"
+              data-print-hide=""
+              onClick={() => setView("receipt")}
             >
-              <Icon name="close" filled={false} />
-            </Button>
-          </header>
-          {item ? <Receipt item={item} /> : error ? (
-            <FormError>{error}</FormError>
+              ← Volver al comprobante
+            </button>
+          )
+        }
+      >
+        {view === "certificate" ? (
+          certificate ? (
+            <Certificate item={certificate} />
+          ) : certificateError ? (
+            <FormError>{certificateError}</FormError>
           ) : (
-            <p role="status" className="type-body-md text-text-muted">Cargando comprobante…</p>
-          )}
-        </article>
-      </Modal>
+            <p role="status" className="type-body-md text-text-muted">Cargando certificado…</p>
+          )
+        ) : item ? (
+          <Receipt item={item} onCertificate={openCertificate} />
+        ) : error ? (
+          <FormError>{error}</FormError>
+        ) : (
+          <p role="status" className="type-body-md text-text-muted">Cargando comprobante…</p>
+        )}
+      </ReportFrame>
     </>
   );
 }

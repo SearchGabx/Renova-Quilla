@@ -69,6 +69,7 @@ async function reportProps(user) {
       stellar_tx_hash: d.stellar_tx_hash ?? null,
       funding_tx_hash: d.funding_tx_hash ?? null,
     })),
+    logTotal: logs.length,
     logs: logs.slice(0, 40).map((l) => ({
       entity_type: l.entity_type,
       entity_id: String(l.entity_id),

@@ -423,8 +423,18 @@
 }
 .portal .report-table {
   width: 100%;
+  min-width: 34rem;
   border-collapse: collapse;
   font-size: 0.9375rem;
+  overflow-wrap: normal;
+}
+.portal .report-table td.text-end {
+  white-space: nowrap;
+}
+.portal .report-title {
+  min-width: 0;
+  overflow-wrap: normal;
+  hyphens: auto;
 }
 .portal .report-table th {
   padding: 0 var(--spacing-group) var(--spacing-group) 0;
@@ -454,6 +464,9 @@
   }
   .portal .report-table-wrap {
     overflow: visible;
+  }
+  .portal .report-table {
+    min-width: 0;
   }
   .portal .report-table thead {
     display: table-header-group;

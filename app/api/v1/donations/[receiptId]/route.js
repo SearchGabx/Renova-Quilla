@@ -1,6 +1,15 @@
 import { endpoint } from "@/lib/server/api";
-import { receipt, receiptForDisplay } from "@/lib/server/donations";
+import {
+  certificateForDisplay,
+  receipt,
+  receiptForDisplay,
+} from "@/lib/server/donations";
+
+const views = {
+  comprobante: receiptForDisplay,
+  certificado: certificateForDisplay,
+};
 
 export const GET = endpoint(["donor", "admin"], (context) =>
-  context.query.get("view") === "comprobante" ? receiptForDisplay(context) : receipt(context),
+  (views[context.query.get("view")] ?? receipt)(context),
 );

@@ -6,6 +6,7 @@ import { projects } from "@/lib/server/projects";
 import { cop } from "@/lib/navigation";
 import { ProjectList } from "./shared";
 import RenovaMark from "./renova-mark";
+import ImpactReport from "./reports/impact-report";
 
 async function Home() {
   await connection();
@@ -26,12 +27,7 @@ async function Home() {
             <strong>{cop(raised)}</strong>
             <span>Recaudados</span>
           </div>
-          <a
-            className="inline-link type-label-lg"
-            href="/api/v1/public/reports/impact.pdf"
-          >
-            Ver informe de impacto
-          </a>
+          <ImpactReport list={list} />
         </div>
       </section>
       <h2 className="mt-card">Proyectos comunitarios</h2>

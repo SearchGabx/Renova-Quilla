@@ -17,6 +17,7 @@ import { statusName, validId } from "../../shared";
 import { AuthButton } from "../../auth";
 import { WalletPanel } from "../../dashboard/credentials";
 import DonateForm from "../../donate";
+import ImpactReport from "../../reports/impact-report";
 
 function ProjectDonation({ item, user, initiallyOpen }) {
   const { horizonUrl, asset, accounts } = getStellarConfig();
@@ -93,9 +94,9 @@ async function Detail({ params, searchParams }) {
       <section className="stack" aria-labelledby="hitos-proyecto">
         <div className="row">
           <h2 id="hitos-proyecto">Hitos</h2>
-          <a className="inline-link type-label-lg" href="/api/v1/public/reports/impact.pdf">
-            Ver informe de impacto
-          </a>
+          <Suspense fallback={null}>
+            <ImpactReport />
+          </Suspense>
         </div>
         {p.milestones.length ? (
           <ol className="milestones" role="list">
