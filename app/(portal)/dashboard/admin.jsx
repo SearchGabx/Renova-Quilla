@@ -1,5 +1,7 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
 import { demo, rows } from "@/lib/server/db";
-import { modules, projects, projectEscrow } from "@/lib/server/projects";
+import { modules, ownProjects, project, projects, projectEscrow } from "@/lib/server/projects";
 import {
   auditLog,
   reviewQueue,
@@ -7,10 +9,11 @@ import {
   getInvoice,
 } from "@/lib/server/milestones";
 import { donations, receipt } from "@/lib/server/donations";
-import { cop } from "@/lib/navigation";
+import { cop, roleLabels } from "@/lib/navigation";
 import { courses } from "./organization";
 import { statusName } from "../shared";
 import Text from "@quilla-design/ui/Text";
+import Icon from "@quilla-design/ui/Icon";
 import { CredentialAction, ModuleApprove } from "./credentials";
 import {
   CancelCampaign,
@@ -80,9 +83,33 @@ async function reportProps(user) {
   };
 }
 
-function StatusPill({ children }) {
-  return <span className="receipt-status">{children}</span>;
+function StatusPill({ children, tone }) {
+  return (
+    <span
+      className={
+        "receipt-status inline-flex items-center gap-1.5 whitespace-nowrap" +
+        (tone === "good"
+          ? " bg-primary-soft! text-on-primary-soft!"
+          : tone === "bad"
+            ? " bg-danger-soft! text-danger!"
+            : "")
+      }
+    >
+      {children}
+    </span>
+  );
 }
+
+const credentialTone = { Active: "good", Revoked: "bad" };
+const milestoneTone = { Released: "good", Approved: "good", Rejected: "bad" };
+
+const courseState = {
+  approved: { icon: "check_circle", label: "Aprobado", tone: "good" },
+  completed: { icon: "schedule", label: "Por aprobar" },
+  pending: { icon: "radio_button_unchecked", label: "Sin entregar" },
+};
+
+const shortAddress = (a) => a.slice(0, 4) + "…" + a.slice(-4);
 
 // El panel ya muestra el título de la sección; aquí va solo el texto de apoyo
 // o, en tesorería, el subtítulo de cada bloque.
@@ -110,127 +137,143 @@ function EmptyState({ children }) {
 }
 
 async function OrganizationReview({ org, user }) {
-  const list = await modules({ user, params: { orgId: org.id } });
+  const [list, orgCampaigns] = await Promise.all([
+    modules({ user, params: { orgId: org.id } }),
+    ownProjects({ user, params: { orgId: org.id } }),
+  ]);
   const base = "/admin/orgs/" + org.id;
   const active = org.credential_status === "Active";
   const approved = list.filter((m) => m.status === "approved").length;
-  const delivered = list.filter((m) => m.status === "completed").length;
+  const toReview = list.filter((m) => m.status === "completed");
   return (
     <li className="record">
       <div className="record-head">
         <div className="record-title">
           <h3 className="type-title-lg">{org.name}</h3>
-          <Text variant="body-md" tone="muted">
-            {approved} de 3 cursos aprobados
-            {delivered
-              ? " · " + delivered + " entregado" + (delivered === 1 ? "" : "s")
-              : ""}{" "}
-            · Wallet {org.stellar_address ? "vinculada" : "sin vincular"}
+          <Text variant="body-md" tone="muted" className="inline-flex items-center gap-1.5">
+            <Icon name="account_balance_wallet" size="sm" />
+            {org.stellar_address ? shortAddress(org.stellar_address) : "Sin wallet"}
           </Text>
         </div>
-        <StatusPill>
-          Credencial · {statusName(org.credential_status)}
+        <StatusPill tone={credentialTone[org.credential_status]}>
+          <Icon name="verified" size="sm" />
+          {statusName(org.credential_status)}
         </StatusPill>
       </div>
-      {org.stellar_address && (
-        <Text variant="body-sm" tone="muted" className="break-all">
-          {org.stellar_address}
-        </Text>
+
+      <ul className="flex flex-wrap gap-group" aria-label={approved + " de 3 cursos aprobados"}>
+        {list.map((m) => {
+          const state = courseState[m.status] ?? courseState.pending;
+          return (
+            <li key={m.id}>
+              <StatusPill tone={state.tone}>
+                <Icon name={state.icon} size="sm" />
+                {courses[m.module_key][0]}
+                <span className="sr-only"> · {state.label}</span>
+              </StatusPill>
+            </li>
+          );
+        })}
+      </ul>
+
+      {toReview.length > 0 && (
+        <ul className="grid gap-group" role="list">
+          {toReview.map((m) => (
+            <li
+              key={m.id}
+              className="flex flex-wrap items-center justify-between gap-block rounded-xl bg-surface-low px-block py-group"
+            >
+              <div className="grid min-w-0 gap-tight">
+                <Text as="span" variant="title-sm">
+                  {courses[m.module_key][0]}
+                </Text>
+                {m.mock_deliverable && (
+                  <Text as="span" variant="body-md" tone="muted">
+                    {m.mock_deliverable}
+                  </Text>
+                )}
+              </div>
+              <ModuleApprove
+                courseName={courses[m.module_key][0]}
+                path={base + "/modules/" + m.module_key + "/approve"}
+              />
+            </li>
+          ))}
+        </ul>
       )}
-      <ol className="milestones" role="list">
-        {list.map((m) => (
-          <li className="milestone-row" key={m.id}>
-            <h4 className="type-title-sm">{courses[m.module_key][0]}</h4>
-            <span />
-            <StatusPill>
-              {m.status === "completed"
-                ? "Por aprobar"
-                : m.status === "approved"
-                  ? "Aprobado"
-                  : "Pendiente"}
-            </StatusPill>
-            <div className="milestone-detail row">
-              <Text variant="body-md" tone="muted">
-                {m.mock_deliverable ?? "Sin entrega todavía."}
-              </Text>
-              {m.status === "completed" && (
-                <ModuleApprove
-                  courseName={courses[m.module_key][0]}
-                  path={base + "/modules/" + m.module_key + "/approve"}
-                />
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
-      <CredentialAction
-        path={base + "/credential/" + (active ? "revoke" : "grant")}
-        active={active}
-        approvedCount={approved}
-        adminWallet={user.stellar_address}
-        orgWallet={org.stellar_address}
-        demo={demo}
-      />
+
+      {orgCampaigns.length > 0 && (
+        <div className="grid gap-group">
+          <Text as="p" variant="label-lg" tone="muted">
+            Campañas ({orgCampaigns.length})
+          </Text>
+          <ul className="grid gap-group sm:grid-cols-2" role="list">
+            {orgCampaigns.map((c) => {
+              const inEscrow = Number(c.raised) - Number(c.released);
+              return (
+                <li key={c.id}>
+                  <Link
+                    href={"/dashboard/admin/organizations/" + c.id}
+                    className="flex h-full flex-col justify-between gap-group rounded-2xl bg-surface-low p-block transition-colors hover:bg-surface-mid"
+                  >
+                    <div className="flex items-start justify-between gap-group">
+                      <span className="type-title-md text-text">{c.title}</span>
+                      <StatusPill tone={c.status === "Active" ? "good" : undefined}>
+                        {statusName(c.status)}
+                      </StatusPill>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-group">
+                      <Text as="span" variant="body-sm" tone="muted" className="tabular-nums">
+                        En escrow {cop(inEscrow)} · Liberado {cop(c.released)}
+                      </Text>
+                      <Icon name="arrow_forward" size="sm" className="text-text-muted" />
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex justify-end empty:hidden">
+        <CredentialAction
+          path={base + "/credential/" + (active ? "revoke" : "grant")}
+          active={active}
+          approvedCount={approved}
+          adminWallet={user.stellar_address}
+          orgWallet={org.stellar_address}
+          demo={demo}
+        />
+      </div>
     </li>
   );
 }
 
-async function Review({ user, item }) {
+async function MilestoneControls({ user, item, campaignActive = true, liquidity }) {
   const params = { campaignId: item.campaign_id, milestoneId: item.id };
   const path = "/admin/projects/" + item.campaign_id + "/milestones/" + item.id;
   const doc = item.invoice_id ? await getInvoice({ user, params }) : null;
-  const file = item.status === "Submitted" ? await evidence({ params }) : null;
-  const escrow = await projectEscrow({
-    params: { campaignId: item.campaign_id },
-  });
-  const liquidity = escrow.escrow.liquidity;
+  const hasEvidence = ["Submitted", "Approved", "Released"].includes(item.status);
+  const file = hasEvidence ? await evidence({ params }).catch(() => null) : null;
+  const actionable =
+    campaignActive && ["Submitted", "Approved"].includes(item.status);
   const fundedEnough =
-    liquidity.raised_cop >= liquidity.released_cop + item.amount_cop;
+    liquidity.raised_cop >= liquidity.released_cop + Number(item.amount_cop);
   const canApprove =
-    item.status === "Submitted" &&
-    doc?.validation_status === "valid" &&
-    fundedEnough;
+    actionable && doc?.validation_status === "valid" && fundedEnough;
   const approveHint = !doc
     ? "Falta el XML de cotización o factura."
     : doc.validation_status !== "valid"
       ? "Valida primero el XML."
       : !fundedEnough
-        ? "Saldo insuficiente para liberar este hito."
+        ? "Saldo en escrow insuficiente (" +
+          cop(liquidity.available_to_release_cop) +
+          " disponibles)."
         : "";
 
   return (
-    <li className="record">
-      <div className="record-head">
-        <div className="record-title">
-          <Text variant="label-md" tone="muted">
-            {item.project_name}
-          </Text>
-          <h3 className="type-title-lg">{item.title}</h3>
-        </div>
-        <div className="flex flex-wrap items-center gap-group">
-          <span className="type-title-md tabular-nums">
-            {cop(item.amount_cop)}
-          </span>
-          <StatusPill>{statusName(item.status)}</StatusPill>
-        </div>
-      </div>
-      <Figures
-        item={{
-          goal_cop: liquidity.goal_cop,
-          raised: liquidity.raised_cop,
-          released: liquidity.released_cop,
-          balance: liquidity.locked_cop,
-        }}
-      />
-      <Text variant="body-md" tone="muted">
-        Disponible para liberar ·{" "}
-        {cop(liquidity.available_to_release_cop)} · pendiente en fundación ·{" "}
-        {cop(liquidity.pending_foundation_cop)}
-      </Text>
-      <Text variant="body-md" tone="muted">
-        Aprobación y liberación usan firmas separadas en Testnet. En la demo
-        local ambas quedan simuladas.
-      </Text>
+    <>
       {doc && (
         <XmlReview
           path={path + "/invoice-xml"}
@@ -246,20 +289,178 @@ async function Review({ user, item }) {
           hash={file.sha256_hash}
         />
       )}
-      {item.status === "Submitted" && (
+      {actionable && (
         <MilestoneDecision
           approvePath={path + "/approve"}
           rejectPath={path + "/reject"}
           canApprove={canApprove}
           approveHint={approveHint}
+          releaseOnly={item.status === "Approved"}
         />
       )}
+    </>
+  );
+}
+
+async function AdminCampaignDetail({ user, id }) {
+  const item = await project({ params: { campaignId: id } }).catch((err) => {
+    if (err.status === 404) notFound();
+    throw err;
+  });
+  const [escrow, queue, payments] = await Promise.all([
+    projectEscrow({ params: { campaignId: id } }),
+    reviewQueue(user),
+    donations({ user }),
+  ]);
+  const milestones = queue.filter((m) => m.campaign_id === id);
+  const liquidity = escrow.escrow.liquidity;
+  const hasPayments = payments.some((d) => d.campaign_id === id);
+  const cancelBlocked = item.status !== "Active" || (demo && hasPayments);
+
+  return (
+    <div className="grid gap-page">
+      <div className="grid gap-card">
+        <Link
+          href="/dashboard/admin/organizations"
+          className="inline-flex items-center gap-1.5 self-start text-text-muted transition-colors hover:text-text type-label-lg"
+        >
+          <Icon name="arrow_back" size="sm" />
+          Organizaciones
+        </Link>
+        <header className="record-head">
+          <div className="record-title">
+            <Text variant="label-lg" tone="muted">
+              {item.organization}
+            </Text>
+            <h2 className="type-headline-lg type-emphasis">{item.title}</h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-group">
+            <StatusPill tone={item.status === "Active" ? "good" : undefined}>
+              {statusName(item.status)}
+            </StatusPill>
+            {item.status === "Active" && !cancelBlocked && (
+              <CancelCampaign path={"/projects/" + item.id + "/cancel"} />
+            )}
+          </div>
+        </header>
+        <Figures item={item} />
+        {(escrow.escrow.deploy_explorer_url || escrow.escrow.cancel_explorer_url) && (
+          <div className="flex flex-wrap items-center gap-group">
+            {escrow.escrow.deploy_explorer_url && (
+              <TxLink
+                href={escrow.escrow.deploy_explorer_url}
+                label="Ver despliegue"
+                qrLabel={"Despliegue · " + item.title}
+              />
+            )}
+            {escrow.escrow.cancel_explorer_url && (
+              <TxLink
+                href={escrow.escrow.cancel_explorer_url}
+                label="Ver cancelación"
+                qrLabel={"Cancelación · " + item.title}
+              />
+            )}
+          </div>
+        )}
+      </div>
+
+      <section className="grid gap-block" aria-labelledby="admin-hitos">
+        <h3 id="admin-hitos" className="type-title-lg">
+          Hitos
+        </h3>
+        <ol className="record-list" role="list">
+          {milestones.map((m) => {
+            const publicM = item.milestones.find((pm) => pm.id === m.id);
+            return (
+              <li key={m.id} className="record">
+                <div className="record-head">
+                  <div className="flex min-w-0 items-center gap-block">
+                    <Text
+                      as="span"
+                      variant="title-md"
+                      tone="muted"
+                      className="w-5 shrink-0 tabular-nums"
+                    >
+                      {m.position}
+                    </Text>
+                    <div className="record-title">
+                      <h4 className="type-title-md">{m.title}</h4>
+                      {m.reason_code && (
+                        <Text variant="body-sm" tone="muted">
+                          {m.reason_code}
+                        </Text>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-block">
+                    <span className="type-title-md tabular-nums">
+                      {cop(m.amount_cop)}
+                    </span>
+                    <StatusPill tone={milestoneTone[m.status]}>
+                      {statusName(m.status)}
+                    </StatusPill>
+                  </div>
+                </div>
+                {publicM?.release_tx_url && (
+                  <TxLink
+                    href={publicM.release_tx_url}
+                    label="Ver liberación en Stellar"
+                    qrLabel={"Liberación · " + m.title}
+                  />
+                )}
+                <MilestoneControls
+                  user={user}
+                  item={m}
+                  campaignActive={item.status === "Active"}
+                  liquidity={liquidity}
+                />
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+async function Review({ user, item }) {
+  const escrow = await projectEscrow({
+    params: { campaignId: item.campaign_id },
+  });
+  const liquidity = escrow.escrow.liquidity;
+
+  return (
+    <li className="record">
+      <div className="record-head">
+        <div className="record-title">
+          <Link
+            href={"/dashboard/admin/organizations/" + item.campaign_id}
+            className="inline-link type-label-md self-start"
+          >
+            {item.project_name}
+          </Link>
+          <h3 className="type-title-lg">{item.title}</h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-block">
+          <span className="type-title-lg tabular-nums">
+            {cop(item.amount_cop)}
+          </span>
+          <StatusPill tone={milestoneTone[item.status]}>
+            {statusName(item.status)}
+          </StatusPill>
+        </div>
+      </div>
+      <Text variant="body-md" tone="muted" className="tabular-nums">
+        Disponible en escrow · {cop(liquidity.available_to_release_cop)}
+      </Text>
+      <MilestoneControls user={user} item={item} liquidity={liquidity} />
     </li>
   );
 }
 
-export default async function Admin({ user, page }) {
+export default async function Admin({ user, page, id }) {
   if (page === "organizations") {
+    if (id) return <AdminCampaignDetail user={user} id={id} />;
     const list = await rows(
       `SELECT o.id,o.name,o.credential_status,u.stellar_address
        FROM organizations o
@@ -268,9 +469,6 @@ export default async function Admin({ user, page }) {
     );
     return (
       <div className="grid gap-card">
-        <SectionHeading>
-          Aprueba cursos y emite o revoca la credencial RENOVA.
-        </SectionHeading>
         {list.length ? (
           <ul className="record-list" role="list">
             {list.map((org) => (
@@ -289,9 +487,6 @@ export default async function Admin({ user, page }) {
     );
     return (
       <div className="grid gap-card">
-        <SectionHeading>
-          Valida el XML, revisa la evidencia y decide cada hito.
-        </SectionHeading>
         {queue.length ? (
           <ul className="record-list" role="list">
             {queue.map((item) => (
@@ -326,41 +521,44 @@ export default async function Admin({ user, page }) {
     return (
       <div className="grid gap-page">
         <section className="grid gap-card">
-          <SectionHeading title="Aportes">
-            Recibidos por la fundación o protegidos en escrow.
-          </SectionHeading>
+          <SectionHeading title="Aportes" />
           {!detailed.length && <EmptyState>Aún no hay aportes.</EmptyState>}
           {detailed.length > 0 && (
             <TreasuryFilters payments={detailed} campaigns={list} />
           )}
         </section>
         <section className="grid gap-card">
-          <SectionHeading title="Campañas">
-            Saldo de cada escrow y cancelación de campañas activas.
-          </SectionHeading>
+          <SectionHeading title="Campañas" />
           <ul className="record-list" role="list">
         {campaignRows.map(({ campaign, escrow, hasPayments }) => {
           const liquidity = escrow.escrow.liquidity;
           const cancelBlocked =
             campaign.status !== "Active" || (demo && hasPayments);
-          const hint =
-            campaign.status !== "Active"
-              ? "La campaña ya está cerrada."
-              : demo && hasPayments
-                ? "La demo solo cancela proyectos sin aportes. El reembolso con saldo queda para Testnet."
-                : "";
           return (
             <li key={campaign.id} className="record">
               <div className="record-head">
-                <h3 className="type-title-lg">{campaign.title}</h3>
-                <StatusPill>{statusName(campaign.status)}</StatusPill>
+                <Link
+                  href={"/dashboard/admin/organizations/" + campaign.id}
+                  className="inline-flex items-center gap-1.5 text-text transition-colors hover:text-primary type-title-lg"
+                >
+                  {campaign.title}
+                  <Icon name="arrow_forward" size="sm" />
+                </Link>
+                <div className="flex flex-wrap items-center gap-group">
+                  <StatusPill tone={campaign.status === "Active" ? "good" : undefined}>
+                    {statusName(campaign.status)}
+                  </StatusPill>
+                  {!cancelBlocked && (
+                    <CancelCampaign path={"/projects/" + campaign.id + "/cancel"} />
+                  )}
+                </div>
               </div>
               <Figures item={campaign} />
-              <Text variant="body-md" tone="muted">
-                Escrow · {escrow.escrow.escrow_status} · saldo bloqueado{" "}
-                {cop(liquidity.locked_cop)} · pendiente en fundación{" "}
-                {cop(liquidity.pending_foundation_cop)}
-              </Text>
+              {Number(liquidity.pending_foundation_cop) > 0 && (
+                <Text variant="body-md" tone="muted" className="tabular-nums">
+                  Pendiente en fundación · {cop(liquidity.pending_foundation_cop)}
+                </Text>
+              )}
               {(escrow.escrow.deploy_explorer_url ||
                 escrow.escrow.cancel_explorer_url) && (
                 <div className="flex flex-wrap items-center gap-group">
@@ -381,16 +579,10 @@ export default async function Admin({ user, page }) {
                 </div>
               )}
               {escrow.escrow.refund_policy && (
-                <Text variant="body-md">
+                <Text variant="body-md" tone="muted">
                   Reembolso · {escrow.escrow.refund_policy}
                 </Text>
               )}
-              <CancelCampaign
-                path={"/projects/" + campaign.id + "/cancel"}
-                disabled={cancelBlocked}
-                hint={hint}
-                demo={demo}
-              />
             </li>
           );
         })}
@@ -402,10 +594,6 @@ export default async function Admin({ user, page }) {
   const [entries, report] = await Promise.all([auditLog(), reportProps(user)]);
   return (
     <div className="grid gap-card">
-      <SectionHeading>
-        El informe privado es solo para la fundación. No incluye evidencias ni
-        XML en las vistas públicas.
-      </SectionHeading>
       <PrivateReport data={report} />
       {!entries.length && <EmptyState>Sin eventos registrados.</EmptyState>}
       {entries.length > 0 && (
@@ -420,14 +608,20 @@ export default async function Admin({ user, page }) {
                 <h3 className="type-title-sm">
                   {e.entity_type} · {e.action}
                 </h3>
-                <Text variant="body-sm" tone="muted" className="break-all">
-                  {e.actor_id}
-                </Text>
+                {e.actor_id && (
+                  <Text variant="body-sm" tone="muted" title={e.actor_id}>
+                    {e.actor_id.length > 16 ? e.actor_id.slice(0, 8) + "…" : e.actor_id}
+                  </Text>
+                )}
               </div>
-              <span className="receipt-status">{e.actor_role}</span>
-              <time className="type-body-sm text-text-muted">
-                {e.created_at.toLocaleString("es-CO", {
+              <span className="receipt-status">{roleLabels[e.actor_role] ?? e.actor_role}</span>
+              <time className="type-body-sm text-text-muted tabular-nums">
+                {e.created_at.toLocaleDateString("es-CO", {
                   timeZone: "America/Bogota",
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
                 })}
               </time>
               <span />

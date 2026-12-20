@@ -243,7 +243,7 @@ export function BridgeSteps({ channel, status }) {
 // Estado de carga de las páginas públicas (Loading ya trae role="status").
 export function PageLoading() {
   return (
-    <div className="flex justify-center py-layout">
+    <div className="flex min-h-[50dvh] w-full flex-1 items-center justify-center py-layout">
       <Loading size="md" />
     </div>
   );

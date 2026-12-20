@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@quilla-design/ui/Button";
 import Input from "@quilla-design/ui/Input";
-import Select from "@quilla-design/ui/Select";
 import Icon from "@quilla-design/ui/Icon";
 import Text from "@quilla-design/ui/Text";
 import FormError from "@quilla-design/ui/FormError";
@@ -40,20 +39,23 @@ export function EvidenceViewer({ url, mimeType, hash }) {
   }, [url]);
 
   return (
-    <div className="stack">
-      <Text variant="body-md" tone="muted">
-        Evidencia privada · enlace temporal
+    <div className="grid gap-group">
+      <Text variant="label-md" tone="muted" className="inline-flex items-center gap-1.5">
+        <Icon name="lock" size="sm" />
+        Evidencia privada
       </Text>
-      <code>{hash}</code>
       <FormError>{error}</FormError>
       {payload?.text && <Text variant="body-md">{payload.text}</Text>}
       {payload?.data && (
         <img
           alt="Evidencia privada del hito"
           src={"data:" + (payload.mime_type ?? mimeType) + ";base64," + payload.data}
-          className="max-w-full rounded-lg"
+          className="max-h-96 max-w-full self-start rounded-xl object-contain"
         />
       )}
+      <code className="truncate type-body-sm text-text-muted" title={hash}>
+        {hash}
+      </code>
     </div>
   );
 }
@@ -87,30 +89,24 @@ export function XmlReview({ path, doc, project, milestone }) {
       router.refresh();
     });
 
+  const decide = (value) => {
+    setDecision(value);
+    setOpen(true);
+  };
+
   return (
-    <div className="stack">
-      <Button ref={xmlRef} quiet onClick={() => setXmlOpen(true)}>
-        <Icon name="receipt_long" />
-        Ver soporte · {xmlStatus[doc.validation_status] ?? doc.validation_status}
+    <div className="flex flex-wrap items-center gap-group" ref={triggerRef}>
+      <Button ref={xmlRef} quiet shape="pill" className="gap-2" onClick={() => setXmlOpen(true)}>
+        <Icon name="receipt_long" size="md" />
+        Ver XML · {xmlStatus[doc.validation_status] ?? doc.validation_status}
       </Button>
       {doc.validation_status === "pending" && (
         <>
-          <Select
-            label="Decisión del XML"
-            options={[
-              { value: "valid", label: "Validar XML" },
-              { value: "rejected", label: "Rechazar XML" },
-            ]}
-            value={decision}
-            onChange={setDecision}
-          />
-          <Button
-            ref={triggerRef}
-            shape="pill"
-            variant={decision === "rejected" ? "danger" : "action"}
-            onClick={() => setOpen(true)}
-          >
-            Confirmar revisión del XML
+          <Button quiet shape="pill" variant="danger" onClick={() => decide("rejected")}>
+            Rechazar XML
+          </Button>
+          <Button shape="pill" variant="action" onClick={() => decide("valid")}>
+            Validar XML
           </Button>
         </>
       )}
@@ -145,6 +141,7 @@ export function MilestoneDecision({
   rejectPath,
   canApprove,
   approveHint,
+  releaseOnly = false,
 }) {
   const [reason, setReason] = useState("");
   const [approveOpen, setApproveOpen] = useState(false);
@@ -159,7 +156,7 @@ export function MilestoneDecision({
     run(async () => {
       await settleSigned(approvePath, {});
       setApproveOpen(false);
-      toast.success("Hito aprobado y liberado.");
+      toast.success(releaseOnly ? "Fondos del hito liberados." : "Hito aprobado y liberado.");
       router.refresh();
     });
 
@@ -175,12 +172,30 @@ export function MilestoneDecision({
       router.refresh();
     });
 
+  const actionLabel = releaseOnly ? "Liberar fondos" : "Aprobar y liberar";
+
   return (
-    <div className="stack">
-      {!canApprove && (
-        <Text variant="body-md" tone="muted">
+    <div className="flex flex-wrap items-center justify-end gap-group border-t border-border pt-block">
+      {!canApprove && approveHint && (
+        <Text variant="body-md" tone="muted" className="mr-auto inline-flex items-center gap-1.5">
+          <Icon name="info" size="sm" />
           {approveHint}
         </Text>
+      )}
+      {!releaseOnly && (
+        <Button
+          ref={rejectRef}
+          shape="pill"
+          quiet
+          variant="danger"
+          disabled={loading}
+          onClick={() => {
+            setError("");
+            setRejectOpen(true);
+          }}
+        >
+          Rechazar
+        </Button>
       )}
       <Button
         ref={approveRef}
@@ -189,29 +204,18 @@ export function MilestoneDecision({
         disabled={!canApprove || loading}
         onClick={() => setApproveOpen(true)}
       >
-        Aprobar y liberar
+        {actionLabel}
       </Button>
-      <Input
-        label="Código del motivo, p. ej. FALTA_SOPORTE"
-        value={reason}
-        onChange={setReason}
-      />
-      <Button
-        ref={rejectRef}
-        shape="pill"
-        variant="danger"
-        disabled={loading}
-        onClick={() => setRejectOpen(true)}
-      >
-        Rechazar entrega
-      </Button>
-      <FormError>{error}</FormError>
       <ConfirmModal
         open={approveOpen}
         triggerRef={approveRef}
-        title="¿Aprobar y liberar este hito?"
-        body="La aprobación y la liberación quedan registradas. En Testnet cada firma es independiente."
-        confirmLabel="Aprobar y liberar"
+        title={releaseOnly ? "¿Liberar fondos de este hito?" : "¿Aprobar y liberar este hito?"}
+        body={
+          releaseOnly
+            ? "Se enviará el pago de este hito desde el escrow hacia la organización."
+            : "Se aprobará la entrega y se liberará el monto del hito desde el escrow hacia la organización."
+        }
+        confirmLabel={actionLabel}
         pendingLabel="Liberando…"
         loading={loading}
         error={error}
@@ -230,7 +234,14 @@ export function MilestoneDecision({
         error={error}
         onClose={() => setRejectOpen(false)}
         onConfirm={reject}
-      />
+      >
+        <Input
+          label="Código del motivo"
+          placeholder="FALTA_SOPORTE"
+          value={reason}
+          onChange={setReason}
+        />
+      </ConfirmModal>
     </div>
   );
 }
@@ -251,17 +262,13 @@ export function ForwardAction({ path, disabled, hint }) {
     });
 
   return (
-    <div className="stack">
-      {disabled && hint && (
-        <Text variant="body-md" tone="muted">
-          {hint}
-        </Text>
-      )}
+    <>
       <Button
         ref={triggerRef}
         shape="pill"
         variant="action"
         disabled={disabled || loading}
+        title={disabled ? hint : undefined}
         onClick={() => setOpen(true)}
       >
         Trasladar al proyecto
@@ -278,11 +285,11 @@ export function ForwardAction({ path, disabled, hint }) {
         onClose={() => setOpen(false)}
         onConfirm={submit}
       />
-    </div>
+    </>
   );
 }
 
-export function CancelCampaign({ path, disabled, hint, demo }) {
+export function CancelCampaign({ path, disabled, hint }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef(null);
   const { loading, error, run } = useAsyncAction();
@@ -302,22 +309,14 @@ export function CancelCampaign({ path, disabled, hint, demo }) {
     });
 
   return (
-    <div className="stack">
-      {disabled && hint && (
-        <Text variant="body-md" tone="muted">
-          {hint}
-        </Text>
-      )}
-      {demo && !disabled && (
-        <Text variant="body-md" tone="muted">
-          En la demo local solo se cancelan campañas sin aportes.
-        </Text>
-      )}
+    <>
       <Button
         ref={triggerRef}
         shape="pill"
+        quiet
         variant="danger"
         disabled={disabled || loading}
+        title={disabled ? hint : undefined}
         onClick={() => setOpen(true)}
       >
         Cancelar campaña
@@ -335,6 +334,47 @@ export function CancelCampaign({ path, disabled, hint, demo }) {
         onClose={() => setOpen(false)}
         onConfirm={submit}
       />
+    </>
+  );
+}
+
+function FilterChips({ label, options, value, onChange }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-group">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className="mott-check-chip"
+        >
+          <span data-check="" className="flex overflow-hidden">
+            <Icon name="check" size="md" />
+          </span>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TxRow({ label, hash, title }) {
+  return (
+    <div className="record-tx">
+      <Text as="span" variant="body-sm" tone="muted">
+        {label}
+      </Text>
+      {hash ? (
+        <span className="inline-flex flex-wrap items-center gap-group">
+          <CopyHash hash={hash} label={"Hash de " + label.toLowerCase()} />
+          <TxQrButton hash={hash} label={label + " · " + title} />
+        </span>
+      ) : (
+        <Text as="span" variant="body-sm" tone="muted">
+          Pendiente
+        </Text>
+      )}
     </div>
   );
 }
@@ -350,141 +390,97 @@ export function TreasuryFilters({ payments, campaigns }) {
 
   return (
     <div className="grid gap-card">
-      <div className="grid gap-block sm:grid-cols-2">
-      <Select
-        label="Estado del aporte"
-        options={[
-          { value: "all", label: "Todos" },
-          { value: "ReceivedByFoundation", label: "Recibido en Fundación" },
-          { value: "EscrowFunded", label: "Protegido en escrow" },
-        ]}
-        value={status}
-        onChange={setStatus}
-      />
-      <Select
-        label="Canal"
-        options={[
-          { value: "all", label: "Todos" },
-          { value: "DirectToOrg", label: "Directo al proyecto" },
-          { value: "ViaFoundation", label: "A través de Reciclando Sonrisas" },
-        ]}
-        value={channel}
-        onChange={setChannel}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-block">
+        <FilterChips
+          label="Estado del aporte"
+          options={[
+            { value: "all", label: "Todos" },
+            { value: "ReceivedByFoundation", label: "En fundación" },
+            { value: "EscrowFunded", label: "En escrow" },
+          ]}
+          value={status}
+          onChange={setStatus}
+        />
+        <FilterChips
+          label="Canal"
+          options={[
+            { value: "all", label: "Todo canal" },
+            { value: "DirectToOrg", label: "Directo" },
+            { value: "ViaFoundation", label: "Vía fundación" },
+          ]}
+          value={channel}
+          onChange={setChannel}
+        />
       </div>
-      {!visible.length && (
-        <Text variant="body-md" tone="muted">
-          No hay aportes con esos filtros.
-        </Text>
-      )}
-      {visible.length > 0 && (
-      <ul className="record-list" role="list" aria-label="Aportes">
-      {visible.map((item) => {
-        const campaign = campaigns.find((entry) => entry.id === item.campaign_id);
-        const canForward =
-          item.receipt_status === "ReceivedByFoundation" &&
-          campaign?.status === "Active";
-        return (
-          <li key={item.id} className="record">
-            <div className="record-head">
-              <div className="record-title">
-                <h3 className="type-title-md">{item.title}</h3>
-                <Text variant="body-sm" tone="muted">
-                  {item.donation_channel === "ViaFoundation"
-                    ? "A través de Reciclando Sonrisas"
-                    : "Directo al proyecto"}
-                </Text>
-              </div>
-              <div className="flex flex-wrap items-center gap-group">
-                <span className="type-title-md tabular-nums">
-                  {cop(item.amount_cop)}
-                </span>
-                <span className="receipt-status">
-                  {item.receipt_status === "ReceivedByFoundation"
-                    ? "Recibido en Fundación"
-                    : "Protegido en escrow"}
-                </span>
-              </div>
-            </div>
-            {item.identity && (
-              <Text variant="body-md">
-                KYC manual · {item.identity.name} · {item.identity.document}
-              </Text>
-            )}
-            {item.donation_channel === "ViaFoundation" && !item.identity && (
-              <Text variant="body-md" tone="muted">
-                KYC pendiente de revisión manual.
-              </Text>
-            )}
-            {item.simulated ? (
-              <Text variant="body-md" tone="muted">
-                Aporte simulado. Las firmas de fondeo y traslado no están en
-                Testnet.
-              </Text>
-            ) : (
-              <div className="grid gap-group">
-                <div className="record-tx">
-                  <Text as="span" variant="body-sm" tone="muted">
-                    Fondeo
-                  </Text>
-                  {item.stellar_tx_hash ? (
-                    <span className="inline-flex flex-wrap items-center gap-group">
-                      <CopyHash
-                        hash={item.stellar_tx_hash}
-                        label="Hash de fondeo"
-                      />
-                      <TxQrButton
-                        hash={item.stellar_tx_hash}
-                        label={"Fondeo · " + item.title}
-                      />
+      {!visible.length ? (
+        <div className="panel">
+          <Text variant="body-md" tone="muted">
+            No hay aportes con esos filtros.
+          </Text>
+        </div>
+      ) : (
+        <ul className="record-list" role="list" aria-label="Aportes">
+          {visible.map((item) => {
+            const campaign = campaigns.find((entry) => entry.id === item.campaign_id);
+            const canForward =
+              item.receipt_status === "ReceivedByFoundation" &&
+              campaign?.status === "Active";
+            const inEscrow = item.receipt_status !== "ReceivedByFoundation";
+            return (
+              <li key={item.id} className="record">
+                <div className="record-head">
+                  <div className="record-title">
+                    <h3 className="type-title-md">{item.title}</h3>
+                    <Text variant="body-sm" tone="muted">
+                      {item.donation_channel === "ViaFoundation"
+                        ? "Vía Reciclando Sonrisas"
+                        : "Directo al proyecto"}
+                      {item.identity
+                        ? " · " + item.identity.name + " (" + item.identity.document + ")"
+                        : item.donation_channel === "ViaFoundation"
+                          ? " · KYC pendiente"
+                          : ""}
+                    </Text>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-block">
+                    <span className="type-title-lg tabular-nums">
+                      {cop(item.amount_cop)}
                     </span>
-                  ) : (
-                    <Text as="span" variant="body-sm" tone="muted">
-                      Pendiente
-                    </Text>
-                  )}
+                    <span
+                      className={
+                        "receipt-status" +
+                        (inEscrow ? " bg-primary-soft! text-on-primary-soft!" : "")
+                      }
+                    >
+                      {inEscrow ? "En escrow" : "En fundación"}
+                    </span>
+                  </div>
                 </div>
-                {(item.donation_channel === "ViaFoundation" ||
-                  item.funding_tx_hash) && (
-                  <div className="record-tx">
-                    <Text as="span" variant="body-sm" tone="muted">
-                      Traslado
-                    </Text>
-                    {item.funding_tx_hash ? (
-                      <span className="inline-flex flex-wrap items-center gap-group">
-                        <CopyHash
-                          hash={item.funding_tx_hash}
-                          label="Hash de traslado"
-                        />
-                        <TxQrButton
-                          hash={item.funding_tx_hash}
-                          label={"Traslado · " + item.title}
-                        />
-                      </span>
-                    ) : (
-                      <Text as="span" variant="body-sm" tone="muted">
-                        Pendiente
-                      </Text>
+                {!item.simulated && (
+                  <div className="grid gap-group">
+                    <TxRow label="Fondeo" hash={item.stellar_tx_hash} title={item.title} />
+                    {(item.donation_channel === "ViaFoundation" || item.funding_tx_hash) && (
+                      <TxRow label="Traslado" hash={item.funding_tx_hash} title={item.title} />
                     )}
                   </div>
                 )}
-              </div>
-            )}
-            {item.receipt_status === "ReceivedByFoundation" && (
-              <ForwardAction
-                path={"/admin/donations/" + item.id + "/forward"}
-                disabled={!canForward}
-                hint={
-                  canForward
-                    ? ""
-                    : "Solo se traslada un aporte recibido mientras la campaña sigue activa."
-                }
-              />
-            )}
-          </li>
-        );
-      })}
-      </ul>
+                {item.receipt_status === "ReceivedByFoundation" && (
+                  <div className="flex justify-end">
+                    <ForwardAction
+                      path={"/admin/donations/" + item.id + "/forward"}
+                      disabled={!canForward}
+                      hint={
+                        canForward
+                          ? ""
+                          : "Solo se traslada mientras la campaña sigue activa."
+                      }
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

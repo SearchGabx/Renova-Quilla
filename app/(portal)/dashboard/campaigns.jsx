@@ -8,7 +8,6 @@ import Text from "@quilla-design/ui/Text";
 import FormError from "@quilla-design/ui/FormError";
 import { useToast } from "@quilla-design/contexts/ToastContext";
 import { useAsyncAction } from "@quilla-design/hooks/useAsyncAction";
-import { cop } from "@/lib/navigation";
 import {
   api,
   signTransactionWithVarial,
@@ -16,16 +15,6 @@ import {
 } from "@/lib/varial";
 import { ConfirmModal } from "./credentials";
 import { InvoiceModal } from "../invoice";
-
-const categories = [
-  { value: "Cultura", label: "Cultura" },
-  { value: "Ambiente", label: "Ambiente" },
-  { value: "Educación", label: "Educación" },
-  { value: "Salud", label: "Salud" },
-  { value: "Otro", label: "Otro" },
-];
-
-const emptyMilestone = () => ({ title: "", amount: "" });
 
 export async function settleSigned(path, body) {
   let current = await api(path, "POST", body);
@@ -76,177 +65,6 @@ function fileToBase64(file, onProgress) {
     reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
     reader.readAsDataURL(file);
   });
-}
-
-export function CampaignForm() {
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("Cultura");
-  const [summary, setSummary] = useState("");
-  const [goal, setGoal] = useState("");
-  const [milestones, setMilestones] = useState([
-    emptyMilestone(),
-    emptyMilestone(),
-  ]);
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef(null);
-  const { loading, error, run, setError } = useAsyncAction();
-  const toast = useToast();
-  const router = useRouter();
-  const sum = milestones.reduce(
-    (total, item) => total + (Number(item.amount) || 0),
-    0,
-  );
-  const goalValue = Number(goal) || 0;
-  const balanced = goalValue > 0 && sum === goalValue;
-
-  const updateMilestone = (index, patch) =>
-    setMilestones((list) =>
-      list.map((item, i) => (i === index ? { ...item, ...patch } : item)),
-    );
-
-  const ask = () => {
-    if (title.trim().length < 3) {
-      setError("El título público necesita al menos 3 caracteres.");
-      return;
-    }
-    if (summary.trim().length < 10) {
-      setError("El resumen público necesita al menos 10 caracteres.");
-      return;
-    }
-    if (!balanced) {
-      setError("Los hitos deben sumar exactamente la meta.");
-      return;
-    }
-    if (milestones.some((item) => item.title.trim().length < 3)) {
-      setError("Cada hito necesita un título de al menos 3 caracteres.");
-      return;
-    }
-    setError("");
-    setOpen(true);
-  };
-
-  const submit = () =>
-    run(async () => {
-      const created = await settleSigned("/projects", {
-        title: title.trim(),
-        category,
-        public_summary: summary.trim(),
-        goal_cop: goalValue,
-        milestones: milestones.map((item) => ({
-          title: item.title.trim(),
-          amount_cop: Number(item.amount),
-        })),
-      });
-      setOpen(false);
-      toast.success(
-        created.simulated
-          ? "Campaña creada en modo demo."
-          : "Campaña creada.",
-      );
-      router.push("/dashboard/org/projects/" + created.id);
-      router.refresh();
-    });
-
-  return (
-    <div className="stack">
-      <Input
-        label="Título público"
-        value={title}
-        onChange={setTitle}
-        minLength={3}
-        required
-      />
-      <Select
-        label="Categoría"
-        options={categories}
-        value={category}
-        onChange={setCategory}
-      />
-      <Input
-        label="Resumen público sin datos personales"
-        value={summary}
-        onChange={setSummary}
-        minLength={10}
-        required
-      />
-      <Input
-        label="Meta en COP"
-        type="number"
-        min={1}
-        value={goal}
-        onChange={setGoal}
-        required
-      />
-      {milestones.map((item, index) => (
-        <div key={index} className="panel stack">
-          <Input
-            label={"Hito " + (index + 1)}
-            value={item.title}
-            onChange={(value) => updateMilestone(index, { title: value })}
-            minLength={3}
-            required
-          />
-          <Input
-            label="Presupuesto en COP"
-            type="number"
-            min={1}
-            value={item.amount}
-            onChange={(value) => updateMilestone(index, { amount: value })}
-            required
-          />
-          <Button
-            quiet
-            disabled={milestones.length <= 1 || loading}
-            onClick={() =>
-              setMilestones((list) => list.filter((_, i) => i !== index))
-            }
-          >
-            Quitar hito
-          </Button>
-        </div>
-      ))}
-      <Text variant="body-md">
-        Suma de hitos · {cop(sum)} · Meta · {cop(goalValue)}
-      </Text>
-      {!balanced && (
-        <Text variant="body-md" tone="muted">
-          La suma de los hitos debe coincidir con la meta antes de crear la
-          campaña.
-        </Text>
-      )}
-      <div className="row">
-        <Button
-          quiet
-          disabled={milestones.length >= 20 || loading}
-          onClick={() => setMilestones((list) => [...list, emptyMilestone()])}
-        >
-          Agregar hito
-        </Button>
-        <Button
-          ref={triggerRef}
-          shape="pill"
-          variant="action"
-          disabled={loading || !balanced}
-          onClick={ask}
-        >
-          Crear proyecto
-        </Button>
-      </div>
-      <FormError>{error}</FormError>
-      <ConfirmModal
-        open={open}
-        triggerRef={triggerRef}
-        title="¿Crear esta campaña?"
-        body="Se publicará con los hitos indicados. Si cancelas la firma en Varial, la campaña no se despliega."
-        confirmLabel="Crear campaña"
-        pendingLabel="Creando…"
-        loading={loading}
-        error={error}
-        onClose={() => setOpen(false)}
-        onConfirm={submit}
-      />
-    </div>
-  );
 }
 
 export function MilestoneSupport({

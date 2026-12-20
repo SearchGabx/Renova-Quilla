@@ -30,20 +30,23 @@ async function Dashboard({ params }) {
   if (role === "org" && page === "academy") redirect("/dashboard/org/profile");
   const detail = role === "donor" && page === "donate";
   if (!Object.hasOwn(panels[role], page) && !detail) notFound();
-  if (
-    section.length > 2 ||
-    (detail && !id) ||
-    (id && !["projects", "donations", "donate"].includes(page))
-  )
+  const allowedWithId =
+    ["projects", "donations", "donate"].includes(page) ||
+    (role === "admin" && page === "organizations");
+  if (section.length > 2 || (detail && !id) || (id && !allowedWithId))
     notFound();
   if (id) validId(id);
   if (detail) redirect(destination(role, { projectId: id }));
   const View = views[role];
+  const hideSectionTitle =
+    Boolean(id) && ["projects", "organizations"].includes(page);
   return (
     <div className="stack">
-      <Text as="h2" variant="headline-sm">
-        {panels[role][page]}
-      </Text>
+      {!hideSectionTitle && (
+        <Text as="h2" variant="headline-sm">
+          {panels[role][page]}
+        </Text>
+      )}
       <View user={user} page={page} id={id} />
     </div>
   );

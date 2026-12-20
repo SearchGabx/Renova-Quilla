@@ -11,7 +11,8 @@ import { reviewQueue } from "@/lib/server/milestones";
 import { cop } from "@/lib/navigation";
 import { ProjectList, statusName } from "../shared";
 import { AcademyDelivery, WalletPanel } from "./credentials";
-import { CampaignForm, DisputeAction, MilestoneSupport } from "./campaigns";
+import { DisputeAction, MilestoneSupport } from "./campaigns";
+import { CampaignForm } from "./campaign-wizard";
 import { Figures, TxLink } from "../cards";
 
 export const courses = {
@@ -143,10 +144,7 @@ export default async function Organization({ user, page, id }) {
     return (
       <>
         {user.credential_status === "Active" ? (
-          <details className="panel">
-            <summary>Crear campaña</summary>
-            <CampaignForm />
-          </details>
+          <CampaignForm />
         ) : user.credential_status === "Revoked" ? (
           <Text variant="body-md" tone="muted">
             La credencial está revocada. No puedes abrir campañas nuevas.

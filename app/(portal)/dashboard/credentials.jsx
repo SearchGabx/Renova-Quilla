@@ -28,6 +28,7 @@ export function ConfirmModal({
   error,
   onClose,
   onConfirm,
+  children,
 }) {
   const titleId = useId();
   return (
@@ -47,6 +48,7 @@ export function ConfirmModal({
             {body}
           </Text>
         </div>
+        {children}
         <FormError>{error}</FormError>
         <div className="flex flex-wrap justify-end gap-group border-t border-border pt-block">
           <Button quiet onClick={onClose} disabled={loading}>
@@ -151,7 +153,7 @@ export function ModuleApprove({ path, courseName }) {
         variant="action"
         onClick={() => setOpen(true)}
       >
-        Aprobar entrega
+        Aprobar
       </Button>
       <ConfirmModal
         open={open}
@@ -235,39 +237,25 @@ export function CredentialAction({
       router.refresh();
     });
 
-  if (grantBlocked) {
-    return (
-      <Text variant="body-md" tone="muted">
-        La emisión se habilita con 3 de 3 cursos aprobados. Ahora hay{" "}
-        {approvedCount} de 3. Entregado no cuenta como aprobado.
-      </Text>
-    );
-  }
+  if (grantBlocked) return null;
+
+  const missingWallet = !demo && (!adminWallet || !orgWallet);
 
   return (
-    <div className="stack">
-      {!demo && !adminWallet && (
-        <Text variant="body-md" tone="muted">
-          Vincula la wallet del administrador en Testnet antes de firmar la
-          credencial.
-        </Text>
-      )}
-      {!demo && !orgWallet && (
-        <Text variant="body-md" tone="muted">
-          La organización debe vincular su wallet antes de emitir o revocar en
-          Testnet.
-        </Text>
-      )}
-      {demo && (
-        <Text variant="body-md" tone="muted">
-          En la demo local la emisión y la revocación se simulan. Si cancelas
-          una firma de Varial, la credencial no cambia.
-        </Text>
-      )}
+    <>
       <Button
         ref={triggerRef}
         shape="pill"
+        quiet={active}
         variant={active ? "danger" : "action"}
+        disabled={missingWallet}
+        title={
+          !demo && !adminWallet
+            ? "Vincula tu wallet de Testnet para firmar."
+            : !demo && !orgWallet
+              ? "La organización aún no vincula su wallet."
+              : undefined
+        }
         onClick={() => setOpen(true)}
       >
         {active ? "Revocar credencial" : "Emitir credencial"}
@@ -289,7 +277,7 @@ export function CredentialAction({
         onClose={() => setOpen(false)}
         onConfirm={submit}
       />
-    </div>
+    </>
   );
 }
 
