@@ -15,7 +15,7 @@ import { courses } from "./organization";
 import { statusName } from "../shared";
 import Text from "@quilla-design/ui/Text";
 import Icon from "@quilla-design/ui/Icon";
-import { CredentialAction, ModuleApprove, ModuleReject } from "./credentials";
+import { CredentialAction, ModuleApprove, ModuleReject, WalletPanel } from "./credentials";
 import CourseCertificate from "./course-certificate";
 import { CertificateScope, OrgDirectory, OrgMatch } from "./admin-organizations";
 import {
@@ -525,41 +525,56 @@ export default async function Admin({ user, page, id }) {
           : 1;
       return waiting(a) - waiting(b) || a.name.localeCompare(b.name, "es");
     });
-    return list.length ? (
-      <OrgDirectory
-        pending={pending}
-        orgs={ordered.map((org) => {
-          const modules = modulesByOrg.get(org.id) ?? [];
-          return {
-            name: org.name,
-            pending: modules.some((item) => item.status === "completed"),
-            rejected: modules.some((item) => item.status === "rejected"),
-            credential: org.credential_status,
-          };
-        })}
-      >
-        {ordered.map((org) => {
-          const modules = modulesByOrg.get(org.id) ?? [];
-          return (
-            <OrgMatch
-              key={org.id}
-              name={org.name}
-              pending={modules.some((item) => item.status === "completed")}
-              rejected={modules.some((item) => item.status === "rejected")}
-              credential={org.credential_status}
-            >
-              <OrganizationReview
-                org={org}
-                user={user}
-                list={modules}
-                orgCampaigns={campaignsByOrg.get(org.id) ?? []}
-              />
-            </OrgMatch>
-          );
-        })}
-      </OrgDirectory>
-    ) : (
-      <EmptyState>Sin organizaciones registradas.</EmptyState>
+    return (
+      <div className="grid gap-card">
+        {/* La fundación firma la emisión y revocación de credenciales con su propia wallet. */}
+        <section className="record-list" aria-label="Wallet de la fundación">
+          <div className="record">
+            <WalletPanel linked={Boolean(user.stellar_address)} />
+            <Text variant="body-sm" tone="muted">
+              Firma la emisión y la revocación de credenciales RENOVA en
+              Stellar Testnet. Debe ser la wallet que administra el contrato
+              de la credencial.
+            </Text>
+          </div>
+        </section>
+        {list.length ? (
+          <OrgDirectory
+            pending={pending}
+            orgs={ordered.map((org) => {
+              const modules = modulesByOrg.get(org.id) ?? [];
+              return {
+                name: org.name,
+                pending: modules.some((item) => item.status === "completed"),
+                rejected: modules.some((item) => item.status === "rejected"),
+                credential: org.credential_status,
+              };
+            })}
+          >
+            {ordered.map((org) => {
+              const modules = modulesByOrg.get(org.id) ?? [];
+              return (
+                <OrgMatch
+                  key={org.id}
+                  name={org.name}
+                  pending={modules.some((item) => item.status === "completed")}
+                  rejected={modules.some((item) => item.status === "rejected")}
+                  credential={org.credential_status}
+                >
+                  <OrganizationReview
+                    org={org}
+                    user={user}
+                    list={modules}
+                    orgCampaigns={campaignsByOrg.get(org.id) ?? []}
+                  />
+                </OrgMatch>
+              );
+            })}
+          </OrgDirectory>
+        ) : (
+          <EmptyState>Sin organizaciones registradas.</EmptyState>
+        )}
+      </div>
     );
   }
   if (page === "milestones") {
