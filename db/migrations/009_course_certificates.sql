@@ -1,4 +1,4 @@
--- Certificados de curso generados por Renova. Conserva 001-007 intactas.
+-- Certificados de curso generados por Renova. Conserva 001-008 intactas.
 
 CREATE SEQUENCE IF NOT EXISTS course_certificate_seq;
 

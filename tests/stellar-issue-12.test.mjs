@@ -93,7 +93,7 @@ function createIssue12MockDb({ campaign, milestones = [], invoices = [] }) {
       }
       if (sql.includes("SELECT COALESCE(sum(amount_cop),0) AS total FROM donation_receipts")) {
         const total = [...state.receipts.values()]
-          .filter((r) => r.campaign_id === args[0])
+          .filter((r) => r.campaign_id === args[0] && r.simulated === args[1])
           .reduce((s, r) => s + r.amount_cop, 0);
         return { rows: [{ total }] };
       }
@@ -281,6 +281,43 @@ function createIssue12MockDb({ campaign, milestones = [], invoices = [] }) {
 
   return db;
 }
+
+test("both Testnet donation channels require a confirmed campaign escrow", async () => {
+  const config = makeTestConfig();
+  const campaignId = randomUUID();
+  const db = createIssue12MockDb({
+    campaign: {
+      id: campaignId,
+      status: "Active",
+      goal_cop: 100000,
+      escrow_status: "deployed",
+      trustless_contract_id: null,
+    },
+  });
+  const user = { id: randomUUID(), stellar_address: Keypair.random().publicKey() };
+  for (const donation_channel of ["DirectToOrg", "ViaFoundation"]) {
+    await assert.rejects(
+      () => executeDonationWorkflow(db, {
+        campaignId,
+        config,
+        user,
+        env: { RENOVA_DEMO: "true" },
+        body: {
+          action: "prepare",
+          donation_channel,
+          amount_cop: 2000,
+          donor_legal_name: "Donante de prueba",
+          donor_id_doc: "12345678",
+        },
+        encryptFn: () => assert.fail("No se debe cifrar ni preparar un aporte bloqueado"),
+        fetchImpl: () => assert.fail("No se debe solicitar una transacción"),
+      }),
+      { status: 409, message: /escrow confirmado/ },
+    );
+  }
+  assert.equal(db.state.receipts.size, 0);
+  assert.equal(db.state.intents.size, 0);
+});
 
 test("Issue #12 donations (DirectToOrg & ViaFoundation), bridge exclusion from raised, and double-forward protection", async () => {
   const config = makeTestConfig();

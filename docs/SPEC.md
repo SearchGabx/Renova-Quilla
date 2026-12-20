@@ -115,7 +115,7 @@ Los montos on-chain usan un activo de prueba configurable, por defecto USDC Test
 | `wallet_challenges`, `stellar_intents` | Retos de vinculación de un solo uso e intenciones para firma y conciliación. |
 | `audit_log`, `auth_rate_limits`, `schema_migrations` | Eventos internos, contadores de acceso y registro de migraciones por checksum. |
 
-Las migraciones `001` a `008` cubren esquema inicial, límites de autenticación, wallet e intenciones, credencial e historial de escrows, integridad de soportes, conciliación de hitos, validación fiscal y certificados de curso. El instalador serializa las ejecuciones simultáneas con un bloqueo PostgreSQL.
+Las migraciones `001` a `009` cubren esquema inicial, límites de autenticación, wallet e intenciones, credencial e historial de escrows, integridad de soportes, conciliación de hitos, validación fiscal, saldos de escrow confirmados y certificados de curso. El instalador serializa las ejecuciones simultáneas con un bloqueo PostgreSQL.
 
 - La cookie `renova` contiene un JWT de ocho horas. Usa `HttpOnly`, `SameSite=Lax` y `Secure` en producción. El servidor contrasta el usuario y rol del token con PostgreSQL. Las contraseñas se guardan con bcrypt.
 - El acceso admite cinco intentos por correo y 60 por origen cada 15 minutos. El registro admite 30 por origen en esa ventana. `AUTH_TRUSTED_IP_HEADER` permite distinguir orígenes detrás de un proxy que controle dicho encabezado.
@@ -185,7 +185,7 @@ npm run db:seed
 npm run dev
 ```
 
-`db:seed` aplica las migraciones y carga tres campañas de ejemplo. Las cuentas `org@renova.test`, `donor@renova.test` y `admin@renova.test` usan la contraseña de la demo. `db:setup` aplica solo migraciones. `db:admin` da de alta un administrador leyendo la contraseña por entrada estándar. La app abre en `http://localhost:3000`.
+`db:seed` aplica las migraciones y carga tres campañas de ejemplo en la demo local sin integración con Stellar. Las cuentas `org@renova.test`, `donor@renova.test` y `admin@renova.test` usan la contraseña de la demo. `db:setup` aplica solo migraciones. `db:admin` da de alta un administrador leyendo la contraseña por entrada estándar. La app abre en `http://localhost:3000`.
 
 | Verificación | Cobertura y requisitos |
 | --- | --- |
