@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Text from "@quilla-design/ui/Text";
-import { demo } from "@/lib/server/db";
 import {
   credential,
   modules,
@@ -44,88 +43,98 @@ export default async function Organization({ user, page, id }) {
   const orgId = user.org_id;
   const ctx = { user, params: { orgId } };
   if (page === "profile") {
-    const cred = await credential({ params: { orgId } });
-    return (
-      <div className="grid gap-card max-w-reading">
-        <Text variant="body-md" tone="muted">
-          Estado legal y credencial de tu organización.
-        </Text>
-        <ul className="record-list" role="list">
-          <li className="record">
-            <div className="record-head">
-              <h3>RUT</h3>
-              <StatusPill>{statusName(user.rut_status)}</StatusPill>
-            </div>
-          </li>
-          <li className="record">
-            <div className="record-head">
-              <h3>Credencial RENOVA</h3>
-              <StatusPill>{statusName(cred.credential_status)}</StatusPill>
-            </div>
-            <Text variant="body-md" tone="muted">
-              {cred.on_chain_verified
-                ? "Estado comprobado en Stellar Testnet."
-                : "Estado local de la demo. La verificación on-chain aparece cuando el contrato está configurado."}
-            </Text>
-            {cred.explorer_url && (
-              <TxLink
-                href={cred.explorer_url}
-                label="Ver credencial en Testnet"
-                qrLabel="Credencial RENOVA"
-              />
-            )}
-          </li>
-        </ul>
-        <WalletPanel address={user.stellar_address} demo={demo} />
-      </div>
-    );
-  }
-  if (page === "academy") {
-    const list = await modules(ctx);
+    const [cred, list] = await Promise.all([
+      credential({ params: { orgId } }),
+      modules(ctx),
+    ]);
     const approved = list.filter((m) => m.status === "approved").length;
     const delivered = list.filter((m) => m.status === "completed").length;
     return (
-      <div className="grid gap-card max-w-reading">
-        <header className="section-heading">
-          <h2 className="type-title-lg">{approved} de 3 cursos aprobados</h2>
-          <Text variant="body-md" tone="muted">
-            {approved === 3
-              ? "Los tres cursos están aprobados."
-              : delivered
-                ? delivered +
-                  " entregado" +
-                  (delivered === 1 ? "" : "s") +
-                  " espera" +
-                  (delivered === 1 ? "" : "n") +
-                  " revisión. Entregado no cuenta como aprobado."
-                : "Completa cada curso para enviarlo a revisión. El avance de la credencial cuenta solo los aprobados."}
-          </Text>
-        </header>
-        <ol className="record-list" role="list">
-          {Object.entries(courses).map(([key, [name, task]]) => {
-            const item = list.find((m) => m.module_key === key);
-            return (
-              <li key={key} className="record">
-                <div className="record-head">
-                  <div className="record-title">
-                    <h3>{name}</h3>
-                    <Text variant="body-md" tone="muted">
-                      {task}
-                    </Text>
+      <div className="profile-columns">
+        <section className="grid gap-card" aria-labelledby="perfil-datos">
+          <header className="section-heading">
+            <h3 id="perfil-datos" className="type-title-lg">
+              Organización
+            </h3>
+            <Text variant="body-md" tone="muted">
+              Estado legal, credencial y wallet de tu organización.
+            </Text>
+          </header>
+          <ul className="record-list" role="list">
+            <li className="record">
+              <div className="record-head">
+                <h4 className="type-title-md">RUT</h4>
+                <StatusPill>{statusName(user.rut_status)}</StatusPill>
+              </div>
+            </li>
+            <li className="record">
+              <div className="record-head">
+                <h4 className="type-title-md">Credencial RENOVA</h4>
+                <StatusPill>{statusName(cred.credential_status)}</StatusPill>
+              </div>
+              <Text variant="body-md" tone="muted">
+                {cred.on_chain_verified
+                  ? "Estado comprobado en Stellar Testnet."
+                  : "Estado local de la demo. La verificación on-chain aparece cuando el contrato está configurado."}
+              </Text>
+              {cred.explorer_url && (
+                <TxLink
+                  href={cred.explorer_url}
+                  label="Ver credencial en Testnet"
+                  qrLabel="Credencial RENOVA"
+                />
+              )}
+            </li>
+            <li className="record">
+              <WalletPanel linked={Boolean(user.stellar_address)} />
+            </li>
+          </ul>
+        </section>
+
+        <section className="grid gap-card" aria-labelledby="perfil-academia">
+          <header className="section-heading">
+            <h3 id="perfil-academia" className="type-title-lg">
+              Academia · {approved} de 3 cursos aprobados
+            </h3>
+            <Text variant="body-md" tone="muted">
+              {approved === 3
+                ? "Los tres cursos están aprobados."
+                : delivered
+                  ? delivered +
+                    " entregado" +
+                    (delivered === 1 ? "" : "s") +
+                    " espera" +
+                    (delivered === 1 ? "" : "n") +
+                    " revisión. Entregado no cuenta como aprobado."
+                  : "Completa cada curso para enviarlo a revisión. El avance de la credencial cuenta solo los aprobados."}
+            </Text>
+          </header>
+          <ol className="record-list" role="list">
+            {Object.entries(courses).map(([key, [name, task]]) => {
+              const item = list.find((m) => m.module_key === key);
+              return (
+                <li key={key} className="record">
+                  <div className="record-head">
+                    <div className="record-title">
+                      <h4 className="type-title-md">{name}</h4>
+                      <Text variant="body-md" tone="muted">
+                        {task}
+                      </Text>
+                    </div>
+                    <StatusPill>{courseStatus[item.status]}</StatusPill>
                   </div>
-                  <StatusPill>{courseStatus[item.status]}</StatusPill>
-                </div>
-                {item.status === "pending" ? (
-                  <AcademyDelivery
-                    path={"/orgs/" + orgId + "/modules/" + key + "/complete"}
-                  />
-                ) : (
-                  <Text variant="body-md">{item.mock_deliverable}</Text>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+                  {item.status === "pending" ? (
+                    <AcademyDelivery
+                      path={"/orgs/" + orgId + "/modules/" + key + "/complete"}
+                    />
+                  ) : (
+                    <Text variant="body-md">{item.mock_deliverable}</Text>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
       </div>
     );
   }
@@ -143,7 +152,7 @@ export default async function Organization({ user, page, id }) {
             La credencial está revocada. No puedes abrir campañas nuevas.
           </Text>
         ) : (
-          <Link className="inline-link" href="/dashboard/org/academy">
+          <Link className="inline-link" href="/dashboard/org/profile">
             Completa la academia y solicita tu credencial para crear campañas.
           </Link>
         )}

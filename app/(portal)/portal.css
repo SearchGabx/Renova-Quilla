@@ -323,6 +323,19 @@
   text-align: end;
 }
 
+/* Mi perfil de la organización: datos a la izquierda, academia a la derecha. */
+.portal .profile-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--spacing-page);
+}
+@media (min-width: 64rem) {
+  .portal .profile-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Paneles de organización y fundación: mismas filas con borde del historial del donante. */
 .portal .record-list {
   list-style: none;

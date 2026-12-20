@@ -26,6 +26,8 @@ async function Dashboard({ params }) {
   if (user.role !== role) return <AccessDenied href={home(user.role)} />;
   if (!section.length) redirect(home(user.role));
   const [page, id] = section;
+  // La academia ahora vive dentro de "Mi perfil".
+  if (role === "org" && page === "academy") redirect("/dashboard/org/profile");
   const detail = role === "donor" && page === "donate";
   if (!Object.hasOwn(panels[role], page) && !detail) notFound();
   if (

@@ -293,11 +293,11 @@ export function CredentialAction({
   );
 }
 
-export function WalletPanel({ address, demo }) {
+// La organización solo ve si su wallet está vinculada; la llave pública no se muestra.
+export function WalletPanel({ linked }) {
   const [open, setOpen] = useState(false);
-  const [demoAddress, setDemoAddress] = useState("");
   const triggerRef = useRef(null);
-  const { loading, error, run, setError } = useAsyncAction();
+  const { loading, error, run } = useAsyncAction();
   const toast = useToast();
   const router = useRouter();
 
@@ -349,31 +349,23 @@ export function WalletPanel({ address, demo }) {
       }
     });
 
-  const saveDemoAddress = () =>
-    run(async () => {
-      if (!demoAddress.trim()) {
-        setError("Escribe una dirección pública de Stellar.");
-        return;
-      }
-      await api("/me/wallet", "PATCH", {
-        stellar_address: demoAddress.trim(),
-      });
-      toast.success("Dirección de prueba guardada.");
-      setDemoAddress("");
-      router.refresh();
-    });
-
   return (
-    <div className="stack">
-      <Text variant="body-md">Wallet · {address ?? "Sin vincular"}</Text>
+    <div className="grid gap-block">
+      <div className="record-head">
+        <h4 className="type-title-md">Wallet Stellar</h4>
+        <span className="receipt-status">
+          {linked ? "Vinculada" : "Sin vincular"}
+        </span>
+      </div>
       <Button
         ref={triggerRef}
         shape="pill"
         variant="action"
+        className="justify-self-start"
         disabled={loading}
         onClick={() => setOpen(true)}
       >
-        Conectar Varial Wallet
+        {linked ? "Cambiar wallet con Varial" : "Conectar Varial Wallet"}
       </Button>
       <ConfirmModal
         open={open}
@@ -387,28 +379,6 @@ export function WalletPanel({ address, demo }) {
         onClose={() => setOpen(false)}
         onConfirm={linkWithVarial}
       />
-      {demo && (
-        <div className="stack">
-          <Text variant="body-sm" tone="muted">
-            En la demo local también puedes guardar una dirección de prueba sin
-            firmar.
-          </Text>
-          <Input
-            label="Dirección pública de Stellar"
-            name="stellar_address"
-            value={demoAddress}
-            onChange={setDemoAddress}
-          />
-          <Button
-            shape="pill"
-            quiet
-            disabled={loading}
-            onClick={saveDemoAddress}
-          >
-            Guardar dirección de prueba
-          </Button>
-        </div>
-      )}
       {!open && <FormError>{error}</FormError>}
     </div>
   );
