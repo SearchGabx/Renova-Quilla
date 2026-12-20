@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import Icon from "@quilla-design/ui/Icon";
 import Text from "@quilla-design/ui/Text";
 import {
   credential,
@@ -30,9 +31,24 @@ export const courses = {
   ],
 };
 
-function StatusPill({ children }) {
-  return <span className="receipt-status">{children}</span>;
+function StatusPill({ children, tone }) {
+  return (
+    <span
+      className={
+        "receipt-status inline-flex items-center gap-1.5 whitespace-nowrap" +
+        (tone === "good"
+          ? " bg-primary-soft! text-on-primary-soft!"
+          : tone === "bad"
+            ? " bg-danger-soft! text-danger!"
+            : "")
+      }
+    >
+      {children}
+    </span>
+  );
 }
+
+const milestoneTone = { Released: "good", Approved: "good", Rejected: "bad" };
 
 const courseStatus = {
   completed: "Entregado · pendiente de aprobación",
@@ -49,35 +65,38 @@ export default async function Organization({ user, page, id }) {
       modules(ctx),
     ]);
     const approved = list.filter((m) => m.status === "approved").length;
-    const delivered = list.filter((m) => m.status === "completed").length;
     return (
       <div className="profile-columns">
-        <section className="grid gap-card" aria-labelledby="perfil-datos">
+        <section className="profile-column grid gap-card" aria-labelledby="perfil-datos">
           <header className="section-heading">
             <h3 id="perfil-datos" className="type-title-lg">
               Organización
             </h3>
-            <Text variant="body-md" tone="muted">
-              Estado legal, credencial y wallet de tu organización.
-            </Text>
           </header>
           <ul className="record-list" role="list">
             <li className="record">
               <div className="record-head">
                 <h4 className="type-title-md">RUT</h4>
-                <StatusPill>{statusName(user.rut_status)}</StatusPill>
+                <StatusPill tone={user.rut_status === "Approved" ? "good" : undefined}>
+                  {statusName(user.rut_status)}
+                </StatusPill>
               </div>
             </li>
             <li className="record">
               <div className="record-head">
                 <h4 className="type-title-md">Credencial RENOVA</h4>
-                <StatusPill>{statusName(cred.credential_status)}</StatusPill>
+                <StatusPill
+                  tone={
+                    cred.credential_status === "Active"
+                      ? "good"
+                      : cred.credential_status === "Revoked"
+                        ? "bad"
+                        : undefined
+                  }
+                >
+                  {statusName(cred.credential_status)}
+                </StatusPill>
               </div>
-              <Text variant="body-md" tone="muted">
-                {cred.on_chain_verified
-                  ? "Estado comprobado en Stellar Testnet."
-                  : "Estado local de la demo. La verificación on-chain aparece cuando el contrato está configurado."}
-              </Text>
               {cred.explorer_url && (
                 <TxLink
                   href={cred.explorer_url}
@@ -92,23 +111,11 @@ export default async function Organization({ user, page, id }) {
           </ul>
         </section>
 
-        <section className="grid gap-card" aria-labelledby="perfil-academia">
+        <section className="profile-column grid gap-card" aria-labelledby="perfil-academia">
           <header className="section-heading">
             <h3 id="perfil-academia" className="type-title-lg">
-              Academia · {approved} de 3 cursos aprobados
+              Academia · {approved} de 3 aprobados
             </h3>
-            <Text variant="body-md" tone="muted">
-              {approved === 3
-                ? "Los tres cursos están aprobados."
-                : delivered
-                  ? delivered +
-                    " entregado" +
-                    (delivered === 1 ? "" : "s") +
-                    " espera" +
-                    (delivered === 1 ? "" : "n") +
-                    " revisión. Entregado no cuenta como aprobado."
-                  : "Completa cada curso para enviarlo a revisión. El avance de la credencial cuenta solo los aprobados."}
-            </Text>
           </header>
           <ol className="record-list" role="list">
             {Object.entries(courses).map(([key, [name, task]]) => {
@@ -122,14 +129,19 @@ export default async function Organization({ user, page, id }) {
                         {task}
                       </Text>
                     </div>
-                    <StatusPill>{courseStatus[item.status]}</StatusPill>
+                    <StatusPill tone={item.status === "approved" ? "good" : undefined}>
+                      {courseStatus[item.status]}
+                    </StatusPill>
                   </div>
-                  {item.status === "pending" ? (
+                  {item.status === "pending" && (
                     <AcademyDelivery
                       path={"/orgs/" + orgId + "/modules/" + key + "/complete"}
                     />
-                  ) : (
-                    <Text variant="body-md">{item.mock_deliverable}</Text>
+                  )}
+                  {item.status === "completed" && item.mock_deliverable && (
+                    <Text variant="body-sm" tone="muted">
+                      {item.mock_deliverable}
+                    </Text>
                   )}
                 </li>
               );
@@ -161,68 +173,95 @@ export default async function Organization({ user, page, id }) {
   if (!item) notFound();
   const escrow = await projectEscrow({ params: { campaignId: id } });
   const queue = (await reviewQueue(user)).filter((m) => m.campaign_id === id);
+  const pendingFoundation = Number(escrow.escrow.liquidity.pending_foundation_cop);
   return (
-    <div className="grid gap-card">
-      <header className="record-head">
-        <div className="record-title">
-          <Link
-            className="inline-link type-label-lg"
-            href="/dashboard/org/projects"
-          >
-            ← Mis proyectos
-          </Link>
-          <h2 className="type-headline-sm type-emphasis">{item.title}</h2>
-        </div>
-        <StatusPill>{statusName(item.status)}</StatusPill>
-      </header>
-      <Figures item={item} />
-      <div className="grid gap-group border-t border-border pt-block">
-        <Text variant="body-md" tone="muted">
-          Liquidez · saldo bloqueado {cop(escrow.locked)} · pendiente en
-          fundación {cop(escrow.escrow.liquidity.pending_foundation_cop)}
-        </Text>
-        {escrow.escrow.deploy_explorer_url && (
-          <TxLink
-            href={escrow.escrow.deploy_explorer_url}
-            label="Ver despliegue del escrow"
-            qrLabel="Despliegue del escrow"
-          />
+    <div className="grid gap-page">
+      <div className="grid gap-card">
+        <Link
+          className="inline-flex items-center gap-1.5 self-start text-text-muted transition-colors hover:text-text type-label-lg"
+          href="/dashboard/org/projects"
+        >
+          <Icon name="arrow_back" size="sm" />
+          Mis proyectos
+        </Link>
+        <header className="record-head">
+          <h2 className="type-headline-lg type-emphasis">{item.title}</h2>
+          <StatusPill tone={item.status === "Active" ? "good" : undefined}>
+            {statusName(item.status)}
+          </StatusPill>
+        </header>
+        <Figures item={item} />
+        {(pendingFoundation > 0 || escrow.escrow.deploy_explorer_url) && (
+          <div className="flex flex-wrap items-center gap-block">
+            {pendingFoundation > 0 && (
+              <Text variant="body-md" tone="muted" className="tabular-nums">
+                Pendiente en fundación · {cop(pendingFoundation)}
+              </Text>
+            )}
+            {escrow.escrow.deploy_explorer_url && (
+              <TxLink
+                href={escrow.escrow.deploy_explorer_url}
+                label="Ver despliegue del escrow"
+                qrLabel="Despliegue del escrow"
+              />
+            )}
+          </div>
         )}
       </div>
+
       <section className="grid gap-block" aria-labelledby="hitos-titulo">
-        <h3 id="hitos-titulo">Hitos y soportes</h3>
-        <ol className="milestones" role="list">
+        <h3 id="hitos-titulo" className="type-title-lg">
+          Hitos
+        </h3>
+        <ol className="record-list" role="list">
           {queue.map((m) => {
             const path = "/projects/" + id + "/milestones/" + m.id;
             const editable = item.status === "Active";
             return (
-              <li key={m.id} className="milestone-row">
-                <h4 className="type-title-md">{m.title}</h4>
-                <p className="milestone-amount type-body-md tabular-nums">
-                  {cop(m.amount_cop)}
-                </p>
-                <StatusPill>{statusName(m.status)}</StatusPill>
-                {(m.reason_code || editable) && (
-                  <div className="milestone-detail grid gap-block">
-                    {m.reason_code && (
-                      <Text variant="body-md">Motivo · {m.reason_code}</Text>
+              <li key={m.id} className="record">
+                <div className="flex flex-wrap items-center justify-between gap-block">
+                  <div className="flex min-w-0 items-center gap-block">
+                    <Text
+                      as="span"
+                      variant="title-md"
+                      tone="muted"
+                      className="w-5 shrink-0 tabular-nums"
+                    >
+                      {m.position}
+                    </Text>
+                    <div className="record-title">
+                      <h4 className="type-title-md">{m.title}</h4>
+                      {m.reason_code && (
+                        <Text variant="body-sm" tone="muted">
+                          Rechazado · {m.reason_code}
+                        </Text>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-block">
+                    <span className="type-title-md tabular-nums">
+                      {cop(m.amount_cop)}
+                    </span>
+                    <StatusPill tone={milestoneTone[m.status]}>
+                      {statusName(m.status)}
+                    </StatusPill>
+                    {editable && m.status === "Rejected" && (
+                      <DisputeAction path={path + "/dispute"} />
                     )}
-                    {editable && (
+                    {(editable || m.invoice_id) && (
                       <MilestoneSupport
                         path={path}
                         amount={m.amount_cop}
                         status={m.status}
                         invoiceId={m.invoice_id}
+                        rawValidationStatus={m.validation_status}
                         validationStatus={statusName(m.validation_status)}
                         project={item.title}
                         milestone={m.title}
                       />
                     )}
-                    {editable && m.status === "Rejected" && (
-                      <DisputeAction path={path + "/dispute"} />
-                    )}
                   </div>
-                )}
+                </div>
               </li>
             );
           })}

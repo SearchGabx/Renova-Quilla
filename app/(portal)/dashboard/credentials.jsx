@@ -282,7 +282,8 @@ export function CredentialAction({
 }
 
 // La organización solo ve si su wallet está vinculada; la llave pública no se muestra.
-export function WalletPanel({ linked }) {
+export function WalletPanel({ linked, address }) {
+  const isLinked = linked ?? Boolean(address);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef(null);
   const { loading, error, run } = useAsyncAction();
@@ -338,23 +339,30 @@ export function WalletPanel({ linked }) {
     });
 
   return (
-    <div className="grid gap-block">
+    <div className="grid gap-group">
       <div className="record-head">
         <h4 className="type-title-md">Wallet Stellar</h4>
-        <span className="receipt-status">
-          {linked ? "Vinculada" : "Sin vincular"}
-        </span>
+        <div className="flex flex-wrap items-center gap-group">
+          <span
+            className={
+              "receipt-status" +
+              (isLinked ? " bg-primary-soft! text-on-primary-soft!" : "")
+            }
+          >
+            {isLinked ? "Vinculada" : "Sin vincular"}
+          </span>
+          <Button
+            ref={triggerRef}
+            shape="pill"
+            variant={isLinked ? "default" : "action"}
+            quiet={isLinked}
+            disabled={loading}
+            onClick={() => setOpen(true)}
+          >
+            {isLinked ? "Cambiar wallet" : "Conectar Varial"}
+          </Button>
+        </div>
       </div>
-      <Button
-        ref={triggerRef}
-        shape="pill"
-        variant="action"
-        className="justify-self-start"
-        disabled={loading}
-        onClick={() => setOpen(true)}
-      >
-        {linked ? "Cambiar wallet con Varial" : "Conectar Varial Wallet"}
-      </Button>
       <ConfirmModal
         open={open}
         triggerRef={triggerRef}

@@ -45,7 +45,6 @@
 }
 .portal .renova-mark-hero {
   width: 72px;
-  margin-bottom: 1rem;
   color: var(--color-on-inverse);
 }
 .portal .action {
@@ -323,7 +322,7 @@
   text-align: end;
 }
 
-/* Mi perfil de la organización: datos a la izquierda, academia a la derecha. */
+/* Mi perfil de la organización: datos a la izquierda, academia a la derecha, filas alineadas par a par. */
 .portal .profile-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -333,6 +332,26 @@
 @media (min-width: 64rem) {
   .portal .profile-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto repeat(3, auto);
+    row-gap: 0;
+    column-gap: var(--spacing-page);
+  }
+  .portal .profile-column {
+    grid-row: span 4;
+    display: grid;
+    grid-template-rows: subgrid;
+  }
+  .portal .profile-column > .section-heading {
+    padding-block-end: var(--spacing-card);
+  }
+  .portal .profile-column > .record-list {
+    display: contents;
+  }
+  .portal .profile-column .record:first-child {
+    border-block-start: 1px solid var(--color-border);
+  }
+  .portal .profile-column .record {
+    align-content: center;
   }
 }
 
@@ -612,4 +631,8 @@
   padding: 0;
   color: inherit;
   font-size: inherit;
+  text-align: start;
+}
+.portal .stack > button.inline-link {
+  align-self: flex-start;
 }

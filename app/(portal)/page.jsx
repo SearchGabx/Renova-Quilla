@@ -4,7 +4,7 @@ import Icon from "@quilla-design/ui/Icon";
 import { connection } from "next/server";
 import { projects } from "@/lib/server/projects";
 import { cop } from "@/lib/navigation";
-import { ProjectList } from "./shared";
+import { PageLoading, ProjectList } from "./cards";
 import RenovaMark from "./renova-mark";
 import ImpactReport from "./reports/impact-report";
 
@@ -23,7 +23,7 @@ async function Home() {
           </Link>
         </div>
         <div className="impact stack">
-          <div>
+          <div className="grid gap-tight">
             <strong>{cop(raised)}</strong>
             <span>Recaudados</span>
           </div>
@@ -38,7 +38,7 @@ async function Home() {
 
 export default function Page(props) {
   return (
-    <Suspense fallback={<p role="status">Cargando…</p>}>
+    <Suspense fallback={<PageLoading />}>
       <Home {...props} />
     </Suspense>
   );
