@@ -74,7 +74,8 @@ export function InvoiceView({ xml, status, project, milestone }) {
   const [statusLabel, statusIcon] = statusText[status] ?? [];
 
   return (
-    <div className="flex flex-col gap-section">
+    // documento a la izquierda y XML original a la derecha; en pantallas angostas el XML pasa debajo
+    <div className="grid grid-cols-1 items-start gap-section md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       {doc ? (
         <article
           aria-label={(docNames[doc.doc_type] ?? "Documento") + " del hito"}
@@ -146,14 +147,18 @@ export function InvoiceView({ xml, status, project, milestone }) {
         </Text>
       )}
 
-      <details className="rounded-lg border border-border" open={!doc}>
-        <summary className="cursor-pointer px-card py-2 type-label-lg">
-          Ver XML original
-        </summary>
-        <pre className="max-h-64 overflow-auto px-card pb-card type-body-sm whitespace-pre text-text">
+      <section
+        aria-label="XML original"
+        className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface-mid p-card md:self-stretch"
+      >
+        <span className="inline-flex items-center gap-1 type-label-lg text-text">
+          <Icon name="code" size="sm" />
+          XML original
+        </span>
+        <pre className="max-h-[22rem] flex-1 overflow-auto type-body-sm whitespace-pre-wrap break-all text-text md:max-h-[60dvh]">
           <code>{prettyXml(xml)}</code>
         </pre>
-      </details>
+      </section>
     </div>
   );
 }
@@ -172,7 +177,7 @@ export function InvoiceModal({
       open={open}
       onClose={onClose}
       triggerRef={triggerRef}
-      className="w-[min(44rem,92vw)] max-h-[90dvh] overflow-y-auto rounded-[32px]"
+      className="w-[min(64rem,94vw)] max-h-[90dvh] overflow-y-auto rounded-[32px]"
     >
       <div className="flex flex-col gap-page">
         <div className="flex items-start gap-group">
