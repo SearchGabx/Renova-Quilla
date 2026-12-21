@@ -21,7 +21,7 @@ export default function ProjectDirectory({ items }) {
     <div className="stack">
       {categories.length > 1 && (
         <ChipSelect
-          label="Filtrar por categoría"
+          label="Categoría"
           options={categories}
           value={selected}
           onChange={setSelected}
@@ -30,10 +30,10 @@ export default function ProjectDirectory({ items }) {
       {/* <p> y no Text: Text no reenvía aria-live, y el lector debe anunciar el nuevo total al filtrar */}
       <p className="type-label-md text-text-muted" aria-live="polite">
         {visible.length === 1 ? "1 proyecto" : visible.length + " proyectos"}
-        {selected.length ? " en " + selected.join(", ") : ""}
       </p>
       <ProjectList
         items={visible}
+        heading="h2"
         empty={
           items.length
             ? "Ningún proyecto coincide con el filtro."

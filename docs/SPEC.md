@@ -184,7 +184,7 @@ npm run db:seed
 npm run dev
 ```
 
-`db:seed` aplica las migraciones y carga tres campañas de ejemplo. Las cuentas `org@renova.test`, `donor@renova.test` y `admin@renova.test` usan la contraseña de la demo. `db:setup` aplica solo migraciones. `db:admin` da de alta un administrador leyendo la contraseña por entrada estándar. La app abre en `http://localhost:3000`.
+`db:seed` aplica las migraciones y carga tres campañas de ejemplo en la demo local sin integración con Stellar. Las cuentas `org@renova.test`, `donor@renova.test` y `admin@renova.test` usan la contraseña de la demo. `db:setup` aplica solo migraciones. `db:admin` da de alta un administrador leyendo la contraseña por entrada estándar. La app abre en `http://localhost:3000`.
 
 | Verificación | Cobertura y requisitos |
 | --- | --- |

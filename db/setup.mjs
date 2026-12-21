@@ -18,6 +18,8 @@ async function seed() {
       "Configura RENOVA_DEMO=true y DEMO_PASSWORD de 12 a 72 bytes.",
     );
   }
+  const offlineDemo = !process.env.RENOVA_BADGE_CONTRACT_ID?.trim() &&
+    !process.env.TRUSTLESS_WORK_API_KEY?.trim();
   for (const role of ["admin", "donor", "org"]) {
     const result = await db.query(
       "INSERT INTO users (email,password_hash,role) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id",
@@ -25,8 +27,8 @@ async function seed() {
     );
     if (!result.rowCount || role !== "org") continue;
     const org = await db.query(
-      "INSERT INTO organizations (user_id,name,credential_status) VALUES ($1,$2,'Active') RETURNING id",
-      [result.rows[0].id, "Colectivo Río Abajo"],
+      "INSERT INTO organizations (user_id,name,credential_status) VALUES ($1,$2,$3) RETURNING id",
+      [result.rows[0].id, "Colectivo Río Abajo", offlineDemo ? "Active" : "None"],
     );
     const orgId = org.rows[0].id;
     await db.query(
@@ -35,6 +37,7 @@ async function seed() {
       FROM unnest(ARRAY['marketing','proyectos','contabilidad']) AS key`,
       [orgId],
     );
+    if (!offlineDemo) continue;
     const campaigns = [
       [
         "Tambores para el barrio",

@@ -158,6 +158,7 @@ npm run stellar:badge -- <ORG_PUBLIC_KEY_G...>
   - Previene despliegues duplicados ante respuestas tardías mediante `idempotency_key` y deduplicación de `stellar_intents` pendientes.
   - La campaña queda en `escrow_status='pending'` (oculta en el directorio público) hasta conciliar el `tx_hash` de despliegue y verificar `engagementId` en Trustless Work.
 - **`GET /api/v1/projects/:campaignId/escrow`**: devuelve proyección local, saldo puente pendiente (`ReceivedByFoundation`, fuera de `raised`), saldo en vivo de Trustless Work y estado de conciliación (`in_sync`).
+- **`POST /api/v1/projects/:campaignId/escrow`**: permite que la organización prepare, firme y confirme el escrow de una campaña propia activa que aún carece de contrato. Conserva la campaña, sus hitos y los recibos existentes.
 - **`POST /api/v1/projects/:campaignId/cancel`**:
   - Si no hay saldo bloqueado en escrow (`locked = 0`), cancela la campaña dejando traza de cualquier saldo pendiente en cuenta puente (`pending_foundation_refund`).
   - Si hay saldo bloqueado (`locked > 0`), calcula el plan exacto de reembolso en stroops (`DirectToOrg` → wallet del donante; `ViaFoundation` → `FOUNDATION_ADDRESS`) y orquesta las dos firmas no custodiales en Trustless Work: `dispute` (`approver`) y `resolve_refund` (`disputeResolver`).
@@ -165,6 +166,7 @@ npm run stellar:badge -- <ORG_PUBLIC_KEY_G...>
 ## 8. Aportes, cuenta puente y liberaciones (`#12`)
 
 - **`POST /api/v1/projects/:campaignId/donations`**:
+  - Ambos canales de Testnet exigen un escrow confirmado antes de preparar la firma.
   - **`DirectToOrg`**: prepara `fund-escrow` en Trustless Work; tras confirmar `stellar_tx_hash` en Testnet registra `EscrowFunded` y suma a `raised`.
   - **`ViaFoundation`**: cifra identidad fiscal del donante (nunca en texto plano en `stellar_intents`), construye pago Stellar Testnet hacia `FOUNDATION_ADDRESS` y tras confirmar `stellar_tx_hash` registra `ReceivedByFoundation` (**excluido de `raised`** hasta confirmar `forward`).
 - **`POST /api/v1/admin/donations/:receiptId/forward`**:

@@ -1,5 +1,7 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
 import { demo, rows } from "@/lib/server/db";
-import { modules, projects, projectEscrow } from "@/lib/server/projects";
+import { modules, ownProjects, project, projects, projectEscrow } from "@/lib/server/projects";
 import {
   auditLog,
   reviewQueue,
@@ -7,11 +9,13 @@ import {
   getInvoice,
 } from "@/lib/server/milestones";
 import { donations, receipt } from "@/lib/server/donations";
-import { cop } from "@/lib/navigation";
+import { getStellarConfig } from "@/lib/server/stellar/config.js";
+import { cop, roleLabels } from "@/lib/navigation";
 import { courses } from "./organization";
 import { statusName } from "../shared";
 import Text from "@quilla-design/ui/Text";
-import { CredentialAction, ModuleApprove } from "./credentials";
+import Icon from "@quilla-design/ui/Icon";
+import { CredentialAction, ModuleApprove, WalletPanel } from "./credentials";
 import {
   CancelCampaign,
   EvidenceViewer,
@@ -20,6 +24,108 @@ import {
   XmlReview,
 } from "./admin-review";
 import { Figures, TxLink } from "../cards";
+import { privateReportData } from "@/lib/server/extras";
+import PrivateReport from "./private-report";
+
+const channelLabel = {
+  DirectToOrg: "Directo al proyecto",
+  ViaFoundation: "A través de Reciclando Sonrisas",
+};
+
+// Solo datos ya rotulados y serializables para el informe imprimible (cliente).
+async function reportProps(user) {
+  const { payments, items, balances, logs, totals } = await privateReportData({
+    user,
+  });
+  return {
+    generatedAt: new Date().toISOString(),
+    totals,
+    balances: balances.map((p) => ({
+      title: p.title,
+      goal_cop: Number(p.goal_cop),
+      raised: Number(p.raised),
+      released: Number(p.released),
+    })),
+    items: items.map((m) => ({
+      title: m.title,
+      project_name: m.project_name,
+      status: statusName(m.status),
+      amount_cop: Number(m.amount_cop),
+      invoice: m.invoice_id
+        ? {
+            type: m.invoice_type === "invoice" ? "Factura" : "Cotización",
+            validation: statusName(m.validation_status),
+            total: Number(m.invoice_total_cop),
+          }
+        : null,
+    })),
+    payments: payments.map((d) => ({
+      title: d.title,
+      channel: channelLabel[d.donation_channel] ?? d.donation_channel,
+      via: d.donation_channel === "ViaFoundation",
+      status: statusName(d.receipt_status),
+      amount_cop: Number(d.amount_cop),
+      fiscal: d.tax_eligible
+        ? d.tax_validated
+          ? "Fiscal validado"
+          : "Fiscal pendiente"
+        : "Sin certificado fiscal",
+      stellar_tx_hash: d.stellar_tx_hash ?? null,
+      funding_tx_hash: d.funding_tx_hash ?? null,
+    })),
+    logTotal: logs.length,
+    logs: logs.slice(0, 40).map((l) => ({
+      entity_type: l.entity_type,
+      entity_id: String(l.entity_id),
+      action: l.action,
+      actor_role: l.actor_role,
+      created_at: l.created_at.toISOString(),
+    })),
+  };
+}
+
+function StatusPill({ children, tone }) {
+  return (
+    <span
+      className={
+        "receipt-status inline-flex items-center gap-1.5 whitespace-nowrap" +
+        (tone === "good"
+          ? " bg-primary-soft! text-on-primary-soft!"
+          : tone === "bad"
+            ? " bg-danger-soft! text-danger!"
+            : "")
+      }
+    >
+      {children}
+    </span>
+  );
+}
+
+const credentialTone = { Active: "good", Revoked: "bad" };
+const milestoneTone = { Released: "good", Approved: "good", Rejected: "bad" };
+
+const courseState = {
+  approved: { icon: "check_circle", label: "Aprobado", tone: "good" },
+  completed: { icon: "schedule", label: "Por aprobar" },
+  pending: { icon: "radio_button_unchecked", label: "Sin entregar" },
+};
+
+const shortAddress = (a) => a.slice(0, 4) + "…" + a.slice(-4);
+
+// El panel ya muestra el título de la sección; aquí va solo el texto de apoyo
+// o, en tesorería, el subtítulo de cada bloque.
+function SectionHeading({ title, children }) {
+  return (
+    <header className="section-heading">
+      {title && <h2 className="type-title-lg">{title}</h2>}
+      {children && (
+        <Text variant="body-md" tone="muted">
+          {children}
+        </Text>
+      )}
+    </header>
+  );
+}
 
 function EmptyState({ children }) {
   return (
@@ -32,112 +138,155 @@ function EmptyState({ children }) {
 }
 
 async function OrganizationReview({ org, user }) {
-  const list = await modules({ user, params: { orgId: org.id } });
+  const [list, orgCampaigns] = await Promise.all([
+    modules({ user, params: { orgId: org.id } }),
+    ownProjects({ user, params: { orgId: org.id } }),
+  ]);
   const base = "/admin/orgs/" + org.id;
-  const active = org.credential_status === "Active";
+  const badgeConfigured = Boolean(getStellarConfig().badgeContractId);
+  const active = org.credential_status === "Active" &&
+    (!badgeConfigured || Boolean(org.credential_tx_hash));
   const approved = list.filter((m) => m.status === "approved").length;
-  const delivered = list.filter((m) => m.status === "completed").length;
+  const toReview = list.filter((m) => m.status === "completed");
   return (
-    <section className="panel stack">
-      <Text as="h2" variant="headline-sm">
-        {org.name}
-      </Text>
-      <Text variant="body-md">
-        Credencial RENOVA · {statusName(org.credential_status)}
-      </Text>
-      <Text variant="body-md">
-        {approved} de 3 cursos aprobados
-        {delivered
-          ? " · " + delivered + " entregado" + (delivered === 1 ? "" : "s")
-          : ""}
-      </Text>
-      <Text variant="body-md" tone="muted">
-        Wallet de la organización · {org.stellar_address ?? "Sin vincular"}
-      </Text>
-      {list.map((m) => (
-        <div className="row" key={m.id}>
-          <div>
-            <Text variant="title-sm">
-              {courses[m.module_key][0]} ·{" "}
-              {m.status === "completed"
-                ? "Entregado · pendiente de aprobación"
-                : m.status === "approved"
-                  ? "Aprobado"
-                  : "Pendiente"}
-            </Text>
-            <Text variant="body-md" tone="muted">
-              {m.mock_deliverable ?? "Sin entrega todavía."}
-            </Text>
-          </div>
-          {m.status === "completed" && (
-            <ModuleApprove
-              courseName={courses[m.module_key][0]}
-              path={base + "/modules/" + m.module_key + "/approve"}
-            />
-          )}
+    <li className="record">
+      <div className="record-head">
+        <div className="record-title">
+          <h3 className="type-title-lg">{org.name}</h3>
+          <Text variant="body-md" tone="muted" className="inline-flex items-center gap-1.5">
+            <Icon name="account_balance_wallet" size="sm" />
+            {org.stellar_address ? shortAddress(org.stellar_address) : "Sin wallet"}
+          </Text>
         </div>
-      ))}
-      <CredentialAction
-        path={base + "/credential/" + (active ? "revoke" : "grant")}
-        active={active}
-        approvedCount={approved}
-        adminWallet={user.stellar_address}
-        orgWallet={org.stellar_address}
-        demo={demo}
-      />
-    </section>
+        <StatusPill tone={credentialTone[org.credential_status]}>
+          <Icon name="verified" size="sm" />
+          {org.credential_status === "Active" && !active
+            ? "Pendiente en Testnet"
+            : statusName(org.credential_status)}
+        </StatusPill>
+      </div>
+
+      <ul className="flex flex-wrap gap-group" aria-label={approved + " de 3 cursos aprobados"}>
+        {list.map((m) => {
+          const state = courseState[m.status] ?? courseState.pending;
+          return (
+            <li key={m.id}>
+              <StatusPill tone={state.tone}>
+                <Icon name={state.icon} size="sm" />
+                {courses[m.module_key][0]}
+                <span className="sr-only"> · {state.label}</span>
+              </StatusPill>
+            </li>
+          );
+        })}
+      </ul>
+
+      {toReview.length > 0 && (
+        <ul className="grid gap-group" role="list">
+          {toReview.map((m) => (
+            <li
+              key={m.id}
+              className="flex flex-wrap items-center justify-between gap-block rounded-xl bg-surface-low px-block py-group"
+            >
+              <div className="grid min-w-0 gap-tight">
+                <Text as="span" variant="title-sm">
+                  {courses[m.module_key][0]}
+                </Text>
+                {m.mock_deliverable && (
+                  <Text as="span" variant="body-md" tone="muted">
+                    {m.mock_deliverable}
+                  </Text>
+                )}
+              </div>
+              <ModuleApprove
+                courseName={courses[m.module_key][0]}
+                path={base + "/modules/" + m.module_key + "/approve"}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {orgCampaigns.length > 0 && (
+        <div className="grid gap-group">
+          <Text as="p" variant="label-lg" tone="muted">
+            Campañas ({orgCampaigns.length})
+          </Text>
+          <ul className="grid gap-group sm:grid-cols-2" role="list">
+            {orgCampaigns.map((c) => {
+              const inEscrow = Number(c.raised) - Number(c.released);
+              return (
+                <li key={c.id}>
+                  <Link
+                    href={"/dashboard/admin/organizations/" + c.id}
+                    className="flex h-full flex-col justify-between gap-group rounded-2xl bg-surface-low p-block transition-colors hover:bg-surface-mid"
+                  >
+                    <div className="flex items-start justify-between gap-group">
+                      <span className="type-title-md text-text">{c.title}</span>
+                      <StatusPill tone={c.status === "Active" ? "good" : undefined}>
+                        {statusName(c.status)}
+                      </StatusPill>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-group">
+                      <Text as="span" variant="body-sm" tone="muted" className="tabular-nums">
+                        En escrow {cop(inEscrow)} · Liberado {cop(c.released)}
+                      </Text>
+                      <Icon name="arrow_forward" size="sm" className="text-text-muted" />
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex justify-end empty:hidden">
+        <CredentialAction
+          path={base + "/credential/" + (active ? "revoke" : "grant")}
+          active={active}
+          approvedCount={approved}
+          adminWallet={user.stellar_address}
+          orgWallet={org.stellar_address}
+          demo={demo && !badgeConfigured}
+        />
+      </div>
+    </li>
   );
 }
 
-async function Review({ user, item }) {
+async function MilestoneControls({ user, item, campaignActive = true, liquidity }) {
   const params = { campaignId: item.campaign_id, milestoneId: item.id };
   const path = "/admin/projects/" + item.campaign_id + "/milestones/" + item.id;
   const doc = item.invoice_id ? await getInvoice({ user, params }) : null;
-  const file = item.status === "Submitted" ? await evidence({ params }) : null;
-  const escrow = await projectEscrow({
-    params: { campaignId: item.campaign_id },
-  });
-  const liquidity = escrow.escrow.liquidity;
+  const hasEvidence = ["Submitted", "Approved", "Released"].includes(item.status);
+  const file = hasEvidence ? await evidence({ params }).catch(() => null) : null;
+  const actionable =
+    campaignActive && ["Submitted", "Approved"].includes(item.status);
   const fundedEnough =
-    liquidity.raised_cop >= liquidity.released_cop + item.amount_cop;
+    liquidity.raised_cop >= liquidity.released_cop + Number(item.amount_cop);
   const canApprove =
-    item.status === "Submitted" &&
-    doc?.validation_status === "valid" &&
-    fundedEnough;
+    actionable && doc?.validation_status === "valid" && fundedEnough;
   const approveHint = !doc
     ? "Falta el XML de cotización o factura."
     : doc.validation_status !== "valid"
       ? "Valida primero el XML."
       : !fundedEnough
-        ? "Saldo insuficiente para liberar este hito."
+        ? "Saldo en escrow insuficiente (" +
+          cop(liquidity.available_to_release_cop) +
+          " disponibles)."
         : "";
 
   return (
-    <section className="panel stack">
-      <Text as="h3" variant="title-md">
-        {item.project_name} · {item.title}
-      </Text>
-      <Text variant="body-md">
-        {cop(item.amount_cop)} · {statusName(item.status)}
-      </Text>
-      <Figures
-        item={{
-          goal_cop: liquidity.goal_cop,
-          raised: liquidity.raised_cop,
-          released: liquidity.released_cop,
-          balance: liquidity.locked_cop,
-        }}
-      />
-      <Text variant="body-md" tone="muted">
-        Liquidez disponible para liberar ·{" "}
-        {cop(liquidity.available_to_release_cop)} · pendiente en fundación ·{" "}
-        {cop(liquidity.pending_foundation_cop)}
-      </Text>
-      <Text variant="body-md" tone="muted">
-        Aprobación y liberación usan firmas separadas en Testnet. En la demo
-        local ambas quedan simuladas.
-      </Text>
-      {doc && <XmlReview path={path + "/invoice-xml"} doc={doc} />}
+    <>
+      {doc && (
+        <XmlReview
+          path={path + "/invoice-xml"}
+          doc={doc}
+          project={item.project_name}
+          milestone={item.title}
+        />
+      )}
       {file && (
         <EvidenceViewer
           url={file.url}
@@ -145,42 +294,225 @@ async function Review({ user, item }) {
           hash={file.sha256_hash}
         />
       )}
-      {item.status === "Submitted" && (
+      {actionable && (
         <MilestoneDecision
           approvePath={path + "/approve"}
           rejectPath={path + "/reject"}
           canApprove={canApprove}
           approveHint={approveHint}
+          releaseOnly={item.status === "Approved"}
         />
       )}
-    </section>
+    </>
   );
 }
 
-export default async function Admin({ user, page }) {
+async function AdminCampaignDetail({ user, id }) {
+  const item = await project({ params: { campaignId: id } }).catch((err) => {
+    if (err.status === 404) notFound();
+    throw err;
+  });
+  const [escrow, queue, payments] = await Promise.all([
+    projectEscrow({ params: { campaignId: id } }),
+    reviewQueue(user),
+    donations({ user }),
+  ]);
+  const milestones = queue.filter((m) => m.campaign_id === id);
+  const liquidity = escrow.escrow.liquidity;
+  const hasPayments = payments.some((d) => d.campaign_id === id);
+  const cancelBlocked = item.status !== "Active" || (demo && hasPayments);
+
+  return (
+    <div className="grid gap-page">
+      <div className="grid gap-card">
+        <Link
+          href="/dashboard/admin/organizations"
+          className="inline-flex items-center gap-1.5 self-start text-text-muted transition-colors hover:text-text type-label-lg"
+        >
+          <Icon name="arrow_back" size="sm" />
+          Organizaciones
+        </Link>
+        <header className="record-head">
+          <div className="record-title">
+            <Text variant="label-lg" tone="muted">
+              {item.organization}
+            </Text>
+            <h2 className="type-headline-lg type-emphasis">{item.title}</h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-group">
+            <StatusPill tone={item.status === "Active" ? "good" : undefined}>
+              {statusName(item.status)}
+            </StatusPill>
+            {item.status === "Active" && !cancelBlocked && (
+              <CancelCampaign path={"/projects/" + item.id + "/cancel"} />
+            )}
+          </div>
+        </header>
+        <Figures item={item} />
+        {(escrow.escrow.deploy_explorer_url || escrow.escrow.cancel_explorer_url) && (
+          <div className="flex flex-wrap items-center gap-group">
+            {escrow.escrow.deploy_explorer_url && (
+              <TxLink
+                href={escrow.escrow.deploy_explorer_url}
+                label="Ver despliegue"
+                qrLabel={"Despliegue · " + item.title}
+              />
+            )}
+            {escrow.escrow.cancel_explorer_url && (
+              <TxLink
+                href={escrow.escrow.cancel_explorer_url}
+                label="Ver cancelación"
+                qrLabel={"Cancelación · " + item.title}
+              />
+            )}
+          </div>
+        )}
+      </div>
+
+      <section className="grid gap-block" aria-labelledby="admin-hitos">
+        <h3 id="admin-hitos" className="type-title-lg">
+          Hitos
+        </h3>
+        <ol className="record-list" role="list">
+          {milestones.map((m) => {
+            const publicM = item.milestones.find((pm) => pm.id === m.id);
+            return (
+              <li key={m.id} className="record">
+                <div className="record-head">
+                  <div className="flex min-w-0 items-center gap-block">
+                    <Text
+                      as="span"
+                      variant="title-md"
+                      tone="muted"
+                      className="w-5 shrink-0 tabular-nums"
+                    >
+                      {m.position}
+                    </Text>
+                    <div className="record-title">
+                      <h4 className="type-title-md">{m.title}</h4>
+                      {m.reason_code && (
+                        <Text variant="body-sm" tone="muted">
+                          {m.reason_code}
+                        </Text>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-block">
+                    <span className="type-title-md tabular-nums">
+                      {cop(m.amount_cop)}
+                    </span>
+                    <StatusPill tone={milestoneTone[m.status]}>
+                      {statusName(m.status)}
+                    </StatusPill>
+                  </div>
+                </div>
+                {publicM?.release_tx_url && (
+                  <TxLink
+                    href={publicM.release_tx_url}
+                    label="Ver liberación en Stellar"
+                    qrLabel={"Liberación · " + m.title}
+                  />
+                )}
+                <MilestoneControls
+                  user={user}
+                  item={m}
+                  campaignActive={item.status === "Active"}
+                  liquidity={liquidity}
+                />
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+async function Review({ user, item }) {
+  const escrow = await projectEscrow({
+    params: { campaignId: item.campaign_id },
+  });
+  const liquidity = escrow.escrow.liquidity;
+
+  return (
+    <li className="record">
+      <div className="record-head">
+        <div className="record-title">
+          <Link
+            href={"/dashboard/admin/organizations/" + item.campaign_id}
+            className="inline-link type-label-md self-start"
+          >
+            {item.project_name}
+          </Link>
+          <h3 className="type-title-lg">{item.title}</h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-block">
+          <span className="type-title-lg tabular-nums">
+            {cop(item.amount_cop)}
+          </span>
+          <StatusPill tone={milestoneTone[item.status]}>
+            {statusName(item.status)}
+          </StatusPill>
+        </div>
+      </div>
+      <Text variant="body-md" tone="muted" className="tabular-nums">
+        Disponible en escrow · {cop(liquidity.available_to_release_cop)}
+      </Text>
+      <MilestoneControls user={user} item={item} liquidity={liquidity} />
+    </li>
+  );
+}
+
+export default async function Admin({ user, page, id }) {
   if (page === "organizations") {
+    if (id) return <AdminCampaignDetail user={user} id={id} />;
     const list = await rows(
-      `SELECT o.id,o.name,o.credential_status,u.stellar_address
+      `SELECT o.id,o.name,o.credential_status,o.credential_tx_hash,u.stellar_address
        FROM organizations o
        JOIN users u ON u.id = o.user_id
        ORDER BY o.name`,
     );
-    return list.length ? (
-      list.map((org) => (
-        <OrganizationReview key={org.id} org={org} user={user} />
-      ))
-    ) : (
-      <EmptyState>Sin organizaciones registradas.</EmptyState>
+    return (
+      <div className="grid gap-card">
+        {/* La fundación firma la emisión y revocación de credenciales con su propia wallet. */}
+        <section className="record-list" aria-label="Wallet de la fundación">
+          <div className="record">
+            <WalletPanel linked={Boolean(user.stellar_address)} />
+            <Text variant="body-sm" tone="muted">
+              Firma la emisión y la revocación de credenciales RENOVA en
+              Stellar Testnet. Debe ser la wallet que administra el contrato
+              de la credencial.
+            </Text>
+          </div>
+        </section>
+        {list.length ? (
+          <ul className="record-list" role="list">
+            {list.map((org) => (
+              <OrganizationReview key={org.id} org={org} user={user} />
+            ))}
+          </ul>
+        ) : (
+          <EmptyState>Sin organizaciones registradas.</EmptyState>
+        )}
+      </div>
     );
   }
   if (page === "milestones") {
     const queue = (await reviewQueue(user)).filter(
       (m) => m.invoice_id || m.status !== "Pending",
     );
-    return queue.length ? (
-      queue.map((item) => <Review key={item.id} item={item} user={user} />)
-    ) : (
-      <EmptyState>No hay entregas para revisar.</EmptyState>
+    return (
+      <div className="grid gap-card">
+        {queue.length ? (
+          <ul className="record-list" role="list">
+            {queue.map((item) => (
+              <Review key={item.id} item={item} user={user} />
+            ))}
+          </ul>
+        ) : (
+          <EmptyState>No hay entregas para revisar.</EmptyState>
+        )}
+      </div>
     );
   }
   if (page === "treasury") {
@@ -203,38 +535,46 @@ export default async function Admin({ user, page }) {
       }),
     );
     return (
-      <>
-        <Text as="h2" variant="headline-sm">
-          Aportes
-        </Text>
-        {!detailed.length && <EmptyState>Aún no hay aportes.</EmptyState>}
-        {detailed.length > 0 && (
-          <TreasuryFilters payments={detailed} campaigns={list} />
-        )}
-        <Text as="h2" variant="headline-sm">
-          Campañas
-        </Text>
+      <div className="grid gap-page">
+        <section className="grid gap-card">
+          <SectionHeading title="Aportes" />
+          {!detailed.length && <EmptyState>Aún no hay aportes.</EmptyState>}
+          {detailed.length > 0 && (
+            <TreasuryFilters payments={detailed} campaigns={list} demo={demo} />
+          )}
+        </section>
+        <section className="grid gap-card">
+          <SectionHeading title="Campañas" />
+          <ul className="record-list" role="list">
         {campaignRows.map(({ campaign, escrow, hasPayments }) => {
           const liquidity = escrow.escrow.liquidity;
           const cancelBlocked =
             campaign.status !== "Active" || (demo && hasPayments);
-          const hint =
-            campaign.status !== "Active"
-              ? "La campaña ya está cerrada."
-              : demo && hasPayments
-                ? "La demo solo cancela proyectos sin aportes. El reembolso con saldo queda para Testnet."
-                : "";
           return (
-            <div key={campaign.id} className="panel stack">
-              <Text variant="title-sm">
-                {campaign.title} · {statusName(campaign.status)}
-              </Text>
+            <li key={campaign.id} className="record">
+              <div className="record-head">
+                <Link
+                  href={"/dashboard/admin/organizations/" + campaign.id}
+                  className="inline-flex items-center gap-1.5 text-text transition-colors hover:text-primary type-title-lg"
+                >
+                  {campaign.title}
+                  <Icon name="arrow_forward" size="sm" />
+                </Link>
+                <div className="flex flex-wrap items-center gap-group">
+                  <StatusPill tone={campaign.status === "Active" ? "good" : undefined}>
+                    {statusName(campaign.status)}
+                  </StatusPill>
+                  {!cancelBlocked && (
+                    <CancelCampaign path={"/projects/" + campaign.id + "/cancel"} />
+                  )}
+                </div>
+              </div>
               <Figures item={campaign} />
-              <Text variant="body-md" tone="muted">
-                Escrow · {escrow.escrow.escrow_status} · saldo bloqueado{" "}
-                {cop(liquidity.locked_cop)} · pendiente en fundación{" "}
-                {cop(liquidity.pending_foundation_cop)}
-              </Text>
+              {Number(liquidity.pending_foundation_cop) > 0 && (
+                <Text variant="body-md" tone="muted" className="tabular-nums">
+                  Pendiente en fundación · {cop(liquidity.pending_foundation_cop)}
+                </Text>
+              )}
               {(escrow.escrow.deploy_explorer_url ||
                 escrow.escrow.cancel_explorer_url) && (
                 <div className="flex flex-wrap items-center gap-group">
@@ -255,48 +595,56 @@ export default async function Admin({ user, page }) {
                 </div>
               )}
               {escrow.escrow.refund_policy && (
-                <Text variant="body-md">
+                <Text variant="body-md" tone="muted">
                   Reembolso · {escrow.escrow.refund_policy}
                 </Text>
               )}
-              <CancelCampaign
-                path={"/projects/" + campaign.id + "/cancel"}
-                disabled={cancelBlocked}
-                hint={hint}
-                demo={demo}
-              />
-            </div>
+            </li>
           );
         })}
-      </>
+          </ul>
+        </section>
+      </div>
     );
   }
-  const entries = await auditLog();
+  const [entries, report] = await Promise.all([auditLog(), reportProps(user)]);
   return (
-    <>
-      <Text variant="body-md" tone="muted">
-        El informe privado es solo para la fundación. No incluye evidencias ni
-        XML en las vistas públicas.
-      </Text>
-      <a className="inline-link" href="/api/v1/admin/reports/private.pdf">
-        Informe privado imprimible
-      </a>
+    <div className="grid gap-card">
+      <PrivateReport data={report} />
       {!entries.length && <EmptyState>Sin eventos registrados.</EmptyState>}
-      {entries.map((e) => (
-        <div key={e.id} className="row panel">
-          <Text variant="title-sm">
-            {e.entity_type} · {e.action}
-          </Text>
-          <Text variant="body-md">
-            {e.actor_role} · {e.actor_id}
-          </Text>
-          <time>
-            {e.created_at.toLocaleString("es-CO", {
-              timeZone: "America/Bogota",
-            })}
-          </time>
-        </div>
-      ))}
-    </>
+      {entries.length > 0 && (
+        <ul
+          className="donation-history"
+          role="list"
+          aria-label="Registro de auditoría"
+        >
+          {entries.map((e) => (
+            <li key={e.id} className="donation-history-row">
+              <div className="grid gap-tight">
+                <h3 className="type-title-sm">
+                  {e.entity_type} · {e.action}
+                </h3>
+                {e.actor_id && (
+                  <Text variant="body-sm" tone="muted" title={e.actor_id}>
+                    {e.actor_id.length > 16 ? e.actor_id.slice(0, 8) + "…" : e.actor_id}
+                  </Text>
+                )}
+              </div>
+              <span className="receipt-status">{roleLabels[e.actor_role] ?? e.actor_role}</span>
+              <time className="type-body-sm text-text-muted tabular-nums">
+                {e.created_at.toLocaleDateString("es-CO", {
+                  timeZone: "America/Bogota",
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+              <span />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

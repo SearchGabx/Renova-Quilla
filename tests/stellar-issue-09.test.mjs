@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   Account,
+  Address,
   Keypair,
   Operation,
   StrKey,
@@ -48,6 +49,21 @@ function makeBadgeSimResponse(isActive, ledger = 800001) {
   );
 }
 
+function makeDeployResultMeta(contractId) {
+  return xdr.TransactionMeta.v3(new xdr.TransactionMetaV3({
+    ext: xdr.ExtensionPoint.v0(),
+    txChangesBefore: [],
+    operations: [],
+    txChangesAfter: [],
+    sorobanMeta: new xdr.SorobanTransactionMeta({
+      ext: xdr.SorobanTransactionMetaExt.v0(),
+      events: [],
+      returnValue: Address.fromString(contractId).toScVal(),
+      diagnosticEvents: [],
+    }),
+  })).toXDR("base64");
+}
+
 function makeTestConfig() {
   const foundation = Keypair.random().publicKey();
   const approver = Keypair.random().publicKey();
@@ -70,11 +86,11 @@ function makeTestConfig() {
   });
 }
 
-function createEscrowMockDb({ org, campaigns = [], receipts = [] }) {
+function createEscrowMockDb({ org, campaigns = [], receipts = [], milestones = [] }) {
   const state = {
     org: { ...org },
     campaigns: new Map(campaigns.map((c) => [c.id, { ...c }])),
-    milestones: [],
+    milestones: [...milestones],
     receipts: [...receipts],
     intents: new Map(),
     audits: [],
@@ -91,9 +107,9 @@ function createEscrowMockDb({ org, campaigns = [], receipts = [] }) {
           (si) =>
             si.operation_type === "escrow_deploy" &&
             si.actor_id === args[0] &&
-            ["prepared", "submitted"].includes(si.status) &&
+            ["prepared", "submitted", "confirmed"].includes(si.status) &&
             new Date(si.expires_at).getTime() > Date.now() &&
-            si.metadata_json?.idempotency_key === args[1],
+            (args[2] ? si.entity_id === args[2] : si.metadata_json?.idempotency_key === args[1]),
         );
         if (!found) return { rows: [] };
         const camp = state.campaigns.get(found.entity_id);
@@ -108,6 +124,8 @@ function createEscrowMockDb({ org, campaigns = [], receipts = [] }) {
               signer_address: found.signer_address,
               expires_at: found.expires_at,
               metadata_json: found.metadata_json,
+              status: found.status,
+              tx_hash: found.tx_hash,
               engagement_id: camp?.engagement_id ?? found.entity_id,
               escrow_status: camp?.escrow_status ?? "pending",
               trustless_contract_id: camp?.trustless_contract_id ?? null,
@@ -136,7 +154,7 @@ function createEscrowMockDb({ org, campaigns = [], receipts = [] }) {
           cancelled_at: null,
         };
         state.campaigns.set(id, campaign);
-        return { rows: [{ id }] };
+        return { rows: [{ id, escrow_status: campaign.escrow_status }] };
       }
       if (sql.includes("UPDATE campaigns SET engagement_id=$1")) {
         state.campaigns.get(args[0]).engagement_id = args[0];
@@ -162,6 +180,9 @@ function createEscrowMockDb({ org, campaigns = [], receipts = [] }) {
       if (sql.includes("SELECT * FROM campaigns WHERE id=$1 FOR UPDATE")) {
         const c = state.campaigns.get(args[0]);
         return { rows: c ? [{ ...c }] : [] };
+      }
+      if (sql.includes("SELECT title,amount_cop,status FROM milestones")) {
+        return { rows: state.milestones.filter((m) => m.campaign_id === args[0]) };
       }
       if (sql.includes("FROM project_balances pb") && sql.includes("JOIN campaigns c")) {
         const c = state.campaigns.get(args[0]);
@@ -309,7 +330,10 @@ function createEscrowMockDb({ org, campaigns = [], receipts = [] }) {
 }
 
 test("buildMultiReleaseEscrowPayload enforces exact milestone sum, separated roles, and unique engagementId", () => {
-  const config = makeTestConfig();
+  const config = {
+    ...makeTestConfig(),
+    asset: getStellarConfig({ TEST_ASSET_CODE: "XLM", COP_PER_TEST_TOKEN: "4000" }).asset,
+  };
   const orgAddress = Keypair.random().publicKey();
   const campaignId = randomUUID();
 
@@ -330,6 +354,7 @@ test("buildMultiReleaseEscrowPayload enforces exact milestone sum, separated rol
   assert.equal(built.payload.roles.serviceProvider, orgAddress);
   assert.equal(built.payload.roles.approver, config.accounts.approver);
   assert.equal(built.payload.roles.releaseSigner, config.accounts.releaseSigner);
+  assert.equal(StrKey.isValidContract(built.payload.trustline.address), true);
   assert.notEqual(
     built.payload.roles.disputeResolver,
     built.payload.roles.platformAddress,
@@ -522,7 +547,11 @@ test("Issue #9 project deploy: revalidates badge via RPC, blocks on RPC error/re
   assert.equal(twDeployCalls, 1);
 
   // 5. Reconcile confirmed deploy tx_hash -> marks deployed + contract_id + idempotent retry
-  const deployTxHash = "a".repeat(64);
+  const deployTx = TransactionBuilder.fromXDR(
+    firstPrepare.unsigned_xdr,
+    config.networkPassphrase,
+  );
+  const deployTxHash = Buffer.from(deployTx.hash()).toString("hex");
   const confirmed = await executeCreateProjectEscrow(db, {
     user: orgUser,
     body: {
@@ -551,6 +580,111 @@ test("Issue #9 project deploy: revalidates badge via RPC, blocks on RPC error/re
     env: { RENOVA_DEMO: "false" },
   });
   assert.equal(confirmRetry.idempotent, true);
+});
+
+test("activates escrow for an existing campaign and preserves its pending donation", async () => {
+  const config = makeTestConfig();
+  const wallet = Keypair.random();
+  const orgId = randomUUID();
+  const campaignId = randomUUID();
+  const contractId = randomContractId();
+  const user = { id: randomUUID(), role: "org", org_id: orgId };
+  const milestones = [{ campaign_id: campaignId, title: "Comprar instrumentos", amount_cop: 100000, status: "Pending" }];
+  const receipts = [{
+    id: randomUUID(),
+    campaign_id: campaignId,
+    amount_cop: 2000,
+    donation_channel: "ViaFoundation",
+    receipt_status: "ReceivedByFoundation",
+    simulated: false,
+  }];
+  const db = createEscrowMockDb({
+    org: { id: orgId, credential_status: "Active", org_stellar_address: wallet.publicKey() },
+    campaigns: [{
+      id: campaignId,
+      org_id: orgId,
+      title: "Tambores para el barrio",
+      category: "Cultura",
+      public_summary: "Instrumentos para la escuela comunitaria.",
+      description: null,
+      goal_cop: 100000,
+      status: "Active",
+      escrow_status: "deployed",
+      trustless_contract_id: null,
+      engagement_id: campaignId,
+    }],
+    milestones,
+    receipts,
+  });
+  let deployCalls = 0;
+  let submitCalls = 0;
+  let indexed = false;
+  const mockFetch = async (url, opts) => {
+    if (url === config.rpcUrl) {
+      const req = JSON.parse(opts.body);
+      if (req.method === "simulateTransaction") return makeBadgeSimResponse(true);
+      assert.equal(req.method, "getTransaction");
+      return Response.json({
+        result: { status: "SUCCESS", ledger: 810050, resultMetaXdr: makeDeployResultMeta(contractId) },
+      });
+    }
+    if (url.endsWith("/deployer/multi-release")) {
+      deployCalls += 1;
+      const payload = JSON.parse(opts.body);
+      assert.equal(payload.engagementId, campaignId);
+      assert.equal(payload.signer, wallet.publicKey());
+      return Response.json({ unsignedTransaction: makeDummyUnsignedXdr(wallet.publicKey()) });
+    }
+    if (url.endsWith("/helper/send-transaction")) {
+      submitCalls += 1;
+      assert.ok(JSON.parse(opts.body).signedXdr);
+      return Response.json({ status: "SUCCESS" });
+    }
+    assert.ok(url.endsWith("contractIds[]=" + contractId));
+    return Response.json(indexed ? [{ contractId, engagementId: campaignId, balance: "0" }] : []);
+  };
+  const args = { user, campaignId, config, fetchImpl: mockFetch, env: { RENOVA_DEMO: "true" } };
+
+  await assert.rejects(
+    () => executeCreateProjectEscrow(db, { ...args, campaignId: randomUUID() }),
+    { status: 404 },
+  );
+  const prepared = await executeCreateProjectEscrow(db, args);
+  assert.equal(prepared.campaign_id, campaignId);
+  assert.equal(prepared.trustless_contract_id, undefined);
+  assert.equal((await executeCreateProjectEscrow(db, args)).intent_id, prepared.intent_id);
+  assert.equal(deployCalls, 1);
+
+  const tx = TransactionBuilder.fromXDR(prepared.unsigned_xdr, config.networkPassphrase);
+  tx.sign(wallet);
+  const signedBody = { intent_id: prepared.intent_id, signed_xdr: tx.toXDR() };
+  await assert.rejects(
+    () => executeCreateProjectEscrow(db, {
+      ...args,
+      body: { ...signedBody, signed_xdr: makeDummyUnsignedXdr(wallet.publicKey(), "other") },
+    }),
+    { status: 409 },
+  );
+  const submitted = await executeCreateProjectEscrow(db, { ...args, body: signedBody });
+  assert.equal(submitted.status, "submitted");
+  assert.equal(db.state.campaigns.get(campaignId).trustless_contract_id, null);
+  const resumed = await executeCreateProjectEscrow(db, args);
+  assert.equal(resumed.status, "submitted");
+  assert.equal(resumed.intent_id, prepared.intent_id);
+  assert.equal(resumed.unsigned_xdr, undefined);
+
+  indexed = true;
+  const confirmed = await executeCreateProjectEscrow(db, {
+    ...args,
+    body: { intent_id: resumed.intent_id, tx_hash: resumed.tx_hash },
+  });
+  assert.equal(confirmed.trustless_contract_id, contractId);
+  assert.equal(confirmed.id, campaignId);
+  assert.equal((await executeCreateProjectEscrow(db, args)).trustless_contract_id, contractId);
+  assert.equal(db.state.campaigns.size, 1);
+  assert.deepEqual(db.state.milestones, milestones);
+  assert.deepEqual(db.state.receipts, receipts);
+  assert.equal(submitCalls, 1);
 });
 
 test("Issue #9 escrow liquidity query and campaign-level cancellation/refund with pending bridge funds", async () => {

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { session } from "@/lib/server/session";
-import { home, panels } from "@/lib/navigation";
+import { destination, home, panels } from "@/lib/navigation";
 import { validId } from "../../../shared";
 import Organization from "../../organization";
 import Admin from "../../admin";
@@ -26,21 +26,27 @@ async function Dashboard({ params }) {
   if (user.role !== role) return <AccessDenied href={home(user.role)} />;
   if (!section.length) redirect(home(user.role));
   const [page, id] = section;
+  // La academia ahora vive dentro de "Mi perfil".
+  if (role === "org" && page === "academy") redirect("/dashboard/org/profile");
   const detail = role === "donor" && page === "donate";
   if (!Object.hasOwn(panels[role], page) && !detail) notFound();
-  if (
-    section.length > 2 ||
-    (detail && !id) ||
-    (id && !["projects", "donations", "donate"].includes(page))
-  )
+  const allowedWithId =
+    ["projects", "donations", "donate"].includes(page) ||
+    (role === "admin" && page === "organizations");
+  if (section.length > 2 || (detail && !id) || (id && !allowedWithId))
     notFound();
   if (id) validId(id);
+  if (detail) redirect(destination(role, { projectId: id }));
   const View = views[role];
+  const hideSectionTitle =
+    Boolean(id) && ["projects", "organizations"].includes(page);
   return (
     <div className="stack">
-      <Text as="h2" variant="headline-sm">
-        {detail ? "Apoyar un proyecto" : panels[role][page]}
-      </Text>
+      {!hideSectionTitle && (
+        <Text as="h2" variant="headline-sm">
+          {panels[role][page]}
+        </Text>
+      )}
       <View user={user} page={page} id={id} />
     </div>
   );
