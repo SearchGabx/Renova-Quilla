@@ -640,7 +640,7 @@ test("activates escrow for an existing campaign and preserves its pending donati
       assert.ok(JSON.parse(opts.body).signedXdr);
       return Response.json({ status: "SUCCESS" });
     }
-    assert.ok(url.endsWith("contractIds=" + contractId));
+    assert.ok(url.endsWith("contractIds[]=" + contractId));
     return Response.json(indexed ? [{ contractId, engagementId: campaignId, balance: "0" }] : []);
   };
   const args = { user, campaignId, config, fetchImpl: mockFetch, env: { RENOVA_DEMO: "true" } };

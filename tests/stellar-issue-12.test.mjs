@@ -360,7 +360,7 @@ test("Issue #12 donations (DirectToOrg & ViaFoundation), bridge exclusion from r
       const payload = JSON.parse(opts.body);
       return new Response(
         JSON.stringify({
-          unsignedTransaction: makeDummyUnsignedXdr(payload.funder, "fund"),
+          unsignedTransaction: makeDummyUnsignedXdr(payload.signer, "fund"),
         }),
         { status: 200 },
       );
