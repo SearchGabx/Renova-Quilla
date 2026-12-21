@@ -21,7 +21,7 @@ Las organizaciones comunitarias necesitan financiamiento transparente para proye
 ## 3. Casos de uso principales
 
 1. **Acreditación comunitaria (Academia → Credencial RENOVA):**
-   - La organización entrega los 3 módulos de Academia Renova (`marketing`, `proyectos`, `contabilidad`), pasando cada uno de `pending → completed → approved`.
+   - La organización marca como terminado cada módulo de Academia Renova (`marketing`, `proyectos`, `contabilidad`). Renova genera un certificado por curso; la fundación lo acepta o lo rechaza. Cada módulo pasa de `pending → completed → approved`, y un rechazo vuelve a `completed` al reenviar.
    - Solo con `3/3` aprobados el administrador firma `grant_badge` en el contrato `renova_badge` (Soroban Testnet). La revocación (`revoke_badge`) bloquea campañas nuevas y conserva historial.
 2. **Despliegue de campaña multi-hito (con ficha de propuesta):**
    - Exige meta en COP enteros positivos y suma exacta de `1..20` hitos igual a la meta.

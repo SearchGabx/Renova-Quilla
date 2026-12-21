@@ -15,9 +15,11 @@ export function ReportFrame({
   title,
   printable = true,
   leading,
+  variant = "receipt",
   children,
 }) {
   const titleId = useId();
+  const certificate = variant === "certificate";
   return (
     <Modal
       open={open}
@@ -25,15 +27,33 @@ export function ReportFrame({
       onCloseComplete={onCloseComplete}
       triggerRef={triggerRef}
       labelledBy={titleId}
-      className="portal-form-dialog receipt-dialog"
+      className={
+        "portal-form-dialog receipt-dialog" +
+        (certificate ? " certificate-dialog" : "")
+      }
     >
-      <article className="portal donation-receipt grid gap-card">
+      <article
+        className={
+          "portal donation-receipt " +
+          (certificate ? "course-certificate" : "grid gap-card")
+        }
+      >
         <header className="grid gap-group">
           {leading}
-          <div className="flex items-start justify-between gap-block">
+          <div
+            className={
+              "flex items-start gap-block " +
+              (certificate ? "course-certificate-toolbar" : "justify-between")
+            }
+          >
             <h2
               id={titleId}
-              className="form-dialog-title report-title type-headline-md type-emphasis"
+              className={
+                "form-dialog-title report-title type-emphasis " +
+                (certificate
+                  ? "course-certificate-title"
+                  : "type-headline-md")
+              }
             >
               {title}
             </h2>

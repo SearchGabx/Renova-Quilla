@@ -1,3 +1,3 @@
 import { endpoint } from "@/lib/server/api";
-import { reviewModule } from "@/lib/server/projects";
-export const POST = endpoint(["org"], reviewModule);
+import { completeModule } from "@/lib/server/projects";
+export const POST = endpoint(["org"], completeModule);

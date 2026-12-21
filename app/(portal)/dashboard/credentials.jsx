@@ -68,65 +68,45 @@ export function ConfirmModal({
   );
 }
 
-export function AcademyDelivery({ path }) {
-  const [answer, setAnswer] = useState("");
+export function AcademyComplete({ path, courseName, rejected = false }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef(null);
-  const { loading, error, run, setError } = useAsyncAction();
+  const { loading, error, run } = useAsyncAction();
   const toast = useToast();
   const router = useRouter();
 
-  const ask = () => {
-    if (answer.trim().length < 3) {
-      setError("Escribe una entrega de al menos 3 caracteres.");
-      return;
-    }
-    setError("");
-    setOpen(true);
-  };
-
   const submit = () =>
     run(async () => {
-      await api(path, "POST", { mock_deliverable: answer.trim() });
+      await api(path, "POST", {});
       setOpen(false);
-      setAnswer("");
-      toast.success("Entrega enviada. Queda pendiente de aprobación.");
+      toast.success("Certificado generado. Queda pendiente de revisión.");
       router.refresh();
     });
 
   return (
-    <div className="stack">
-      <Input
-        label="Tu respuesta"
-        name="mock_deliverable"
-        minLength={3}
-        required
-        value={answer}
-        onChange={setAnswer}
-      />
-      <FormError>{error}</FormError>
+    <>
       <Button
         ref={triggerRef}
         shape="pill"
         variant="action"
         disabled={loading}
-        onClick={ask}
+        onClick={() => setOpen(true)}
       >
-        Enviar entrega
+        {rejected ? "Volver a terminar el curso" : "Marcar curso como terminado"}
       </Button>
       <ConfirmModal
         open={open}
         triggerRef={triggerRef}
-        title="¿Enviar esta entrega?"
-        body="La fundación la revisará. Entregado no significa aprobado."
-        confirmLabel="Confirmar entrega"
-        pendingLabel="Enviando…"
+        title={"¿Terminar " + courseName + "?"}
+        body="Renova generará el certificado de este curso y lo enviará a revisión. Terminado no significa aceptado."
+        confirmLabel="Generar certificado"
+        pendingLabel="Generando…"
         loading={loading}
         error={error}
         onClose={() => setOpen(false)}
         onConfirm={submit}
       />
-    </div>
+    </>
   );
 }
 
@@ -141,7 +121,7 @@ export function ModuleApprove({ path, courseName }) {
     run(async () => {
       await api(path, "PATCH", {});
       setOpen(false);
-      toast.success(courseName + " quedó aprobado.");
+      toast.success("Certificado de " + courseName + " aceptado.");
       router.refresh();
     });
 
@@ -153,20 +133,73 @@ export function ModuleApprove({ path, courseName }) {
         variant="action"
         onClick={() => setOpen(true)}
       >
-        Aprobar
+        Aceptar
       </Button>
       <ConfirmModal
         open={open}
         triggerRef={triggerRef}
-        title={"¿Aprobar " + courseName + "?"}
-        body="La entrega pasará de entregado a aprobado. La credencial solo se emite con 3 de 3."
-        confirmLabel="Aprobar"
-        pendingLabel="Aprobando…"
+        title={"¿Aceptar el certificado de " + courseName + "?"}
+        body="El certificado quedará aceptado. La credencial solo se emite con 3 de 3."
+        confirmLabel="Aceptar"
+        pendingLabel="Aceptando…"
         loading={loading}
         error={error}
         onClose={() => setOpen(false)}
         onConfirm={submit}
       />
+    </>
+  );
+}
+
+export function ModuleReject({ path, courseName }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const triggerRef = useRef(null);
+  const { loading, error, run } = useAsyncAction();
+  const toast = useToast();
+  const router = useRouter();
+
+  const submit = () =>
+    run(async () => {
+      await api(path, "PATCH", { reason: reason.trim() || undefined });
+      setOpen(false);
+      setReason("");
+      toast.success("Certificado de " + courseName + " rechazado.");
+      router.refresh();
+    });
+
+  return (
+    <>
+      <Button
+        ref={triggerRef}
+        quiet
+        shape="pill"
+        variant="danger"
+        onClick={() => setOpen(true)}
+      >
+        Rechazar
+      </Button>
+      <ConfirmModal
+        open={open}
+        triggerRef={triggerRef}
+        title={"¿Rechazar el certificado de " + courseName + "?"}
+        body="La organización podrá marcar el curso como terminado otra vez y recibir un folio nuevo."
+        confirmLabel="Rechazar"
+        pendingLabel="Rechazando…"
+        variant="danger"
+        loading={loading}
+        error={error}
+        onClose={() => setOpen(false)}
+        onConfirm={submit}
+      >
+        <Input
+          label="Motivo (opcional)"
+          name="reason"
+          maxLength={240}
+          value={reason}
+          onChange={setReason}
+        />
+      </ConfirmModal>
     </>
   );
 }

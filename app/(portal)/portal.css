@@ -47,6 +47,112 @@
   width: 72px;
   color: var(--color-on-inverse);
 }
+.portal .course-certificate-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-group);
+  text-align: start;
+}
+.portal .course-certificate-mark {
+  width: 48px;
+  color: var(--color-primary);
+}
+.portal-form-dialog.certificate-dialog {
+  width: min(46rem, calc(100% - 2rem));
+}
+.portal.course-certificate {
+  display: flex;
+  min-height: min(72dvh, 54rem);
+  flex-direction: column;
+  gap: var(--spacing-card);
+  text-align: center;
+}
+.portal .course-certificate-toolbar {
+  position: relative;
+  justify-content: center;
+  padding-inline: 7.5rem;
+}
+.portal .course-certificate-toolbar > div:last-child {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.portal .course-certificate-title {
+  width: 100%;
+  font-size: clamp(1.85rem, 4vw, 2.4rem);
+  text-align: center;
+}
+.portal .course-certificate-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-card);
+}
+.portal .course-certificate-hero {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-tight);
+}
+.portal .course-certificate-folio {
+  margin: 0;
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+}
+.portal .course-certificate-seal {
+  margin-top: var(--spacing-group);
+}
+.portal .course-certificate-facts {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-block);
+  margin: 0;
+  padding: var(--spacing-block) 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+.portal .course-certificate-facts dd {
+  margin: 0.35rem 0 0;
+}
+.portal .course-certificate-reject {
+  display: grid;
+  gap: var(--spacing-tight);
+  max-width: 32rem;
+}
+.portal .course-certificate-footer {
+  margin-top: auto;
+  padding-top: var(--spacing-block);
+  border-top: 1px solid var(--color-border);
+}
+.portal .course-certificate-footer p,
+.portal .course-certificate-footer {
+  max-width: 36rem;
+  margin-inline: auto;
+}
+.portal .course-certificate-print {
+  display: none;
+}
+.portal .record > .mott-btn.w-fit {
+  justify-self: start;
+  width: fit-content;
+}
+.portal [data-certificate-filter="pending"] [data-certificate-status]:not([data-certificate-status="completed"]),
+.portal [data-certificate-filter="rejected"] [data-certificate-status]:not([data-certificate-status="rejected"]) {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .portal .course-certificate-toolbar {
+    padding-inline: 0;
+    padding-top: 2.75rem;
+  }
+  .portal .course-certificate-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .portal .action {
   background: var(--color-primary);
   color: var(--color-on-primary);

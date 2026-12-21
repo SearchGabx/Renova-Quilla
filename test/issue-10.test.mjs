@@ -131,7 +131,7 @@ before(async () => {
     await request(`/orgs/${ctx.orgId}/modules/${key}/complete`, {
       method: "POST",
       cookie: ctx.org,
-      body: { mock_deliverable: "Entrega de " + key },
+      body: {},
     });
     await request(`/admin/orgs/${ctx.orgId}/modules/${key}/approve`, {
       method: "PATCH",
