@@ -217,8 +217,7 @@ async function OrganizationReview({ org, user }) {
               const inEscrow = Number(c.raised) - Number(c.released);
               return (
                 <li key={c.id}>
-                  <Link
-                    href={"/dashboard/admin/organizations/" + c.id}
+                  <div
                     className="flex h-full flex-col justify-between gap-group rounded-2xl bg-surface-low p-block transition-colors hover:bg-surface-mid"
                   >
                     <div className="flex items-start justify-between gap-group">
@@ -231,9 +230,13 @@ async function OrganizationReview({ org, user }) {
                       <Text as="span" variant="body-sm" tone="muted" className="tabular-nums">
                         En escrow {cop(inEscrow)} · Liberado {cop(c.released)}
                       </Text>
-                      <Icon name="arrow_forward" size="sm" className="text-text-muted" />
+                      {c.escrow_status !== "pending" && (
+                        <Link href={"/dashboard/admin/organizations/" + c.id} className="inline-link">
+                          Ver campaña
+                        </Link>
+                      )}
                     </div>
-                  </Link>
+                  </div>
                 </li>
               );
             })}
@@ -320,7 +323,7 @@ async function AdminCampaignDetail({ user, id }) {
   const milestones = queue.filter((m) => m.campaign_id === id);
   const liquidity = escrow.escrow.liquidity;
   const hasPayments = payments.some((d) => d.campaign_id === id);
-  const cancelBlocked = item.status !== "Active" || (demo && hasPayments);
+  const cancelBlocked = item.status !== "Active" || (demo && !item.trustless_contract_id && hasPayments);
 
   return (
     <div className="grid gap-page">
@@ -428,7 +431,7 @@ async function AdminCampaignDetail({ user, id }) {
   );
 }
 
-async function Review({ user, item }) {
+async function Review({ user, item, campaign }) {
   const escrow = await projectEscrow({
     params: { campaignId: item.campaign_id },
   });
@@ -438,12 +441,11 @@ async function Review({ user, item }) {
     <li className="record">
       <div className="record-head">
         <div className="record-title">
-          <Link
-            href={"/dashboard/admin/organizations/" + item.campaign_id}
-            className="inline-link type-label-md self-start"
-          >
-            {item.project_name}
-          </Link>
+          {campaign ? (
+            <Link href={"/dashboard/admin/organizations/" + item.campaign_id} className="inline-link type-label-md self-start">
+              {item.project_name}
+            </Link>
+          ) : <Text variant="label-md" tone="muted">{item.project_name}</Text>}
           <h3 className="type-title-lg">{item.title}</h3>
         </div>
         <div className="flex flex-wrap items-center gap-block">
@@ -458,7 +460,7 @@ async function Review({ user, item }) {
       <Text variant="body-md" tone="muted" className="tabular-nums">
         Disponible en escrow · {cop(liquidity.available_to_release_cop)}
       </Text>
-      <MilestoneControls user={user} item={item} liquidity={liquidity} />
+      <MilestoneControls user={user} item={item} liquidity={liquidity} campaignActive={campaign?.status === "Active"} />
     </li>
   );
 }
@@ -498,6 +500,7 @@ export default async function Admin({ user, page, id }) {
     );
   }
   if (page === "milestones") {
+    const visibleCampaigns = await projects();
     const queue = (await reviewQueue(user)).filter(
       (m) => m.invoice_id || m.status !== "Pending",
     );
@@ -506,7 +509,7 @@ export default async function Admin({ user, page, id }) {
         {queue.length ? (
           <ul className="record-list" role="list">
             {queue.map((item) => (
-              <Review key={item.id} item={item} user={user} />
+              <Review key={item.id} item={item} user={user} campaign={visibleCampaigns.find((c) => c.id === item.campaign_id)} />
             ))}
           </ul>
         ) : (
@@ -517,7 +520,7 @@ export default async function Admin({ user, page, id }) {
   }
   if (page === "treasury") {
     const payments = await donations({ user });
-    const list = await projects();
+    const list = await rows("SELECT pb.*, c.escrow_status FROM project_balances pb JOIN campaigns c ON c.id=pb.id ORDER BY pb.title");
     const detailed = await Promise.all(
       payments.map(async (item) => {
         if (item.donation_channel !== "ViaFoundation") return item;
@@ -549,17 +552,17 @@ export default async function Admin({ user, page, id }) {
         {campaignRows.map(({ campaign, escrow, hasPayments }) => {
           const liquidity = escrow.escrow.liquidity;
           const cancelBlocked =
-            campaign.status !== "Active" || (demo && hasPayments);
+            campaign.status !== "Active" || (demo && !campaign.trustless_contract_id && hasPayments);
           return (
             <li key={campaign.id} className="record">
               <div className="record-head">
-                <Link
+                {campaign.escrow_status !== "pending" ? <Link
                   href={"/dashboard/admin/organizations/" + campaign.id}
                   className="inline-flex items-center gap-1.5 text-text transition-colors hover:text-primary type-title-lg"
                 >
                   {campaign.title}
                   <Icon name="arrow_forward" size="sm" />
-                </Link>
+                </Link> : <span className="type-title-lg">{campaign.title}</span>}
                 <div className="flex flex-wrap items-center gap-group">
                   <StatusPill tone={campaign.status === "Active" ? "good" : undefined}>
                     {statusName(campaign.status)}

@@ -20,9 +20,9 @@ El alcance termina en Testnet. Mainnet, el cambio bancario real, el KYC automati
 | Visitante | `/`, `/projects`, `/projects/[campaignId]` | Ver cifras agregadas, explorar por categoría, consultar presupuesto, saldo, hitos y referencias públicas. Puede iniciar el acceso desde una campaña activa. |
 | Visitante | `/organizations`, `/organizations/[orgId]` | Ver organizaciones con credencial emitida, su estado y proyectos publicados. Un perfil revocado sigue visible. |
 | Visitante | `/login`, `/register` | Entrar con correo y contraseña o crear una cuenta `org` o `donor`. El acceso conserva la campaña elegida para el donante. |
-| Organización | `/dashboard/org/profile`, `/dashboard/org/academy` | Ver el estado del RUT y de la Credencial RENOVA, vincular la wallet y enviar los tres entregables. |
+| Organización | `/dashboard/org/profile` | Ver el estado del RUT y de la Credencial RENOVA, vincular la wallet y enviar los tres entregables de la academia (`/dashboard/org/academy` redirige aquí). |
 | Organización | `/dashboard/org/projects`, `/dashboard/org/projects/[campaignId]` | Crear una campaña con credencial activa y gestionar sus hitos, evidencias, XML y disputas. |
-| Donante | `/dashboard/donor/donate/[campaignId]` | Elegir monto y canal. En Testnet, vincular la wallet, firmar con Varial y confirmar el aporte. |
+| Donante | `/projects/[campaignId]?aportar=1` | Abrir el modal de aporte, elegir monto y canal. En Testnet, vincular la wallet, firmar con Varial y confirmar (`/dashboard/donor/donate/[campaignId]` redirige aquí). |
 | Donante | `/dashboard/donor/donations`, `/dashboard/donor/donations/[receiptId]`, `/dashboard/donor/impact` | Consultar el historial, imprimir el comprobante, copiar hashes, abrir el certificado cuando está validado y seguir los hitos de sus proyectos apoyados. |
 | Fundación | `/dashboard/admin/organizations`, `/dashboard/admin/milestones` | Revisar cursos y credenciales, consultar evidencias, revisar XML y aprobar, liberar o rechazar hitos. |
 | Fundación | `/dashboard/admin/treasury`, `/dashboard/admin/audit` | Filtrar aportes por canal y estado, efectuar traslados, consultar liquidez, cancelar campañas y abrir la auditoría y el informe privado. |
@@ -43,7 +43,7 @@ Las rutas `/dashboard/[role]` redirigen a la primera sección del rol correspond
 ### Campañas, escrows y saldos
 
 - La organización envía `title`, `category`, `public_summary`, `goal_cop`, entre 1 y 20 `milestones` con `title` y `amount_cop`, y opcionalmente `description`. Los montos de entrada son COP enteros positivos, de hasta 2.000.000.000 por campo. La suma de los hitos debe coincidir con la meta.
-- El UUID de la campaña identifica el `engagement_id`. La organización es `serviceProvider` del escrow. El árbitro se configura aparte de plataforma, aprobador y firmante de liberación. Aprobación y liberación tienen cuentas configurables por separado.
+- El diseño objetivo exige separar las cuentas firmantes (`APPROVER_ADDRESS`, `RELEASE_SIGNER_ADDRESS`, `DISPUTE_RESOLVER_ADDRESS`). *Pendiente actual:* `users` almacena un único `stellar_address` y `settleSigned` (`app/(portal)/dashboard/campaigns.jsx`) encadena `next_phase` en una sola sesión; además, `executeCancelCampaignEscrow` debe verificar `user.stellar_address` contra cada rol.
 - El despliegue de Testnet deja el escrow `pending` hasta conciliar el hash y verificar el escrow correspondiente. El directorio y el detalle público ocultan las campañas pendientes. El listado también omite las canceladas, que siguen consultables por su URL de detalle.
 - `raised` suma los recibos `EscrowFunded`. `released` suma el presupuesto de los hitos `Released`. El saldo local es `raised - released`. El endpoint de escrow devuelve aparte los aportes pendientes en fundación y, cuando hay integración, informa el saldo de Trustless Work y la diferencia con PostgreSQL.
 - La fundación puede cancelar una campaña activa. La demo admite campañas sin aportes. En Testnet, si queda saldo bloqueado, el flujo prepara una disputa de campaña y una resolución de reembolso. El plan asigna aportes directos a la wallet del donante y aportes canalizados a la cuenta puente. Los aportes que siguen en el puente se registran como pendientes de devolución.
@@ -96,7 +96,7 @@ stateDiagram-v2
 | API y dominio | `app/api/v1/` define los Route Handlers. `lib/server/` concentra autenticación, reglas de negocio, transacciones, validación Zod y auditoría. |
 | Datos | PostgreSQL con `pg`. `db/migrations/` versiona el esquema. `db/setup.mjs` aplica el esquema y puede cargar la demo. |
 | Integraciones | `lib/server/stellar/` conecta el SDK de Stellar, Horizon, Soroban RPC y Trustless Work. En el navegador, Varial firma las transacciones preparadas. `contracts/renova_badge/` contiene el contrato de credencial en Rust. |
-| Diseño | `quilla-design/` reúne el tema, los componentes, modales, animaciones, gestos y accesibilidad de interacción. El portal importa por `@quilla-design/` y usa Tailwind CSS 4 y los estilos del tema. El catálogo `/docs` se habilita en desarrollo. |
+| Diseño | `quilla-design/` reúne el tema, los componentes, modales, animaciones, gestos y accesibilidad de interacción. El portal importa por `@quilla-design/` y usa Tailwind CSS 4 y los estilos del tema. *(Nota: las rutas `app/docs/*` fueron eliminadas en el merge; actualizar o quitar `.dev.js` de `next.config.ts`.)* |
 
 Una operación firmada prepara una intención con `intent_id`, `unsigned_xdr`, `network_passphrase`, `signer_address` y vencimiento. El navegador firma y envía la transacción. Luego devuelve a la misma operación el `intent_id`, `status: "confirmed"` y `tx_hash`, o registra `status: "cancelled"` si se cancela la firma. La confirmación consulta Testnet y aplica los cambios locales al conciliar. Si la transacción sigue pendiente, la API puede devolver `submitted`. Repetir una confirmación ya conciliada con el mismo hash es idempotente. Algunas operaciones devuelven `next_phase` para la siguiente firma.
 
@@ -119,8 +119,8 @@ Las migraciones `001` a `007` cubren esquema inicial, límites de autenticación
 
 - La cookie `renova` contiene un JWT de ocho horas. Usa `HttpOnly`, `SameSite=Lax` y `Secure` en producción. El servidor contrasta el usuario y rol del token con PostgreSQL. Las contraseñas se guardan con bcrypt.
 - El acceso admite cinco intentos por correo y 60 por origen cada 15 minutos. El registro admite 30 por origen en esa ventana. `AUTH_TRUSTED_IP_HEADER` permite distinguir orígenes detrás de un proxy que controle dicho encabezado.
-- Los catálogos públicos seleccionan campos publicados y excluyen recibos, identidades, archivos y XML. La consulta pública específica de credencial puede devolver la dirección Stellar vinculada de la organización.
-- Una solicitud administrativa autorizada emite un enlace de evidencia firmado por diez minutos. La descarga se autoriza por posesión del enlace durante su vigencia y comprueba la integridad del archivo. La auditoría se consulta con rol `admin`.
+- Los catálogos públicos seleccionan campos publicados y excluyen recibos, identidades, archivos y XML. `GET /api/v1/orgs/:orgId/credential` devuelve únicamente `wallet_linked` (booleano) sin exponer la dirección Stellar pública (`lib/server/stellar/badge.js`).
+- Una solicitud administrativa autorizada emite un enlace de evidencia firmado por diez minutos. *Requerimiento objetivo / corrección pendiente:* `GET /api/v1/admin/evidence/:token` debe exigir sesión `admin` además del token vigente (`endpoint(["admin"], downloadEvidence)`), y `lib/server/signed-url.js` debe derivar subclaves distintas (HKDF/HMAC) en lugar de reutilizar `PRIVATE_DATA_KEY`. La auditoría se consulta con rol `admin`.
 
 [Migraciones](../db/migrations/) · [Guía de base de datos y sesión](DB-SESSION.md)
 
@@ -149,6 +149,7 @@ Todas las rutas de la tabla tienen prefijo `/api/v1`. Los identificadores con su
 | POST | `/projects` | Organización | Valida el plan y crea o despliega el escrow. Admite `idempotency_key`. |
 | GET | `/orgs/:orgId/projects` | Titular o admin | Campañas y saldos de la organización. |
 | GET | `/projects/:campaignId/escrow` | Público | Estado, hitos, liquidez, saldo puente y conciliación cuando aplica. |
+| POST | `/projects/:campaignId/escrow` | Organización | Prepara, firma y confirma el despliegue del escrow para una campaña propia activa sin contrato. |
 | POST | `/projects/:campaignId/cancel` | Admin | Cancela o prepara el flujo de reembolso por fases. |
 | POST | `/projects/:campaignId/milestones/:milestoneId/evidence` | Titular | Recibe `privacy_checked` y `text` o `file` con `mime_type` y `data`. |
 | GET | `/admin/projects/:campaignId/milestones/:milestoneId/evidence` | Admin | Metadatos de la última evidencia y URL de descarga firmada. |
@@ -201,7 +202,10 @@ Para revisar la interfaz, el criterio original usa pantallas de 360 y 1280 px, t
 
 ## Límites de la implementación actual
 
-- El formulario de XML y la decisión de revisión requieren `RENOVA_DEMO=true` en sus endpoints de escritura. El desbloqueo del recorrido completo de soportes con la demo desactivada requiere trabajo adicional.
+- **Deadlock de `invoice-xml` en Testnet:** `POST /projects/:campaignId/milestones/:milestoneId/invoice-xml` y `PATCH /admin/projects/:campaignId/milestones/:milestoneId/invoice-xml` siguen pasando `simulated = true` (`503` cuando `RENOVA_DEMO=false`), lo que bloquea aprobar/liberar hitos en Testnet. **Corrección requerida:** quitar `simulated = true` de ambas rutas.
+- **Aviso de privacidad QR contradictorio:** `docs/SPEC.md` (y `test/issue-14.test.mjs:293`) exigen advertir que *«Compartir el QR expone la wallet, el monto y la hora»*, pero `lib/server/extras.js:384` y `app/(portal)/dashboard/receipt-dialog.jsx:196` dicen que no incluyen llaves públicas.
+- **Manejo incompleto de `status: "submitted"`:** `settleSigned` solo hace polling para `escrow_deploy`; en `milestone_approve`/`release`, `donation_forward`, `escrow_cancel` y `credential`, la UI muestra éxito prematuro si la tx aún no confirma.
+- **Límites operativos/de seguridad pendientes:** verificación CSRF detrás de proxy TLS (`lib/server/api.js:28-35`), bucket global `"shared"` en rate-limit sin `AUTH_TRUSTED_IP_HEADER` (`lib/server/auth-rate-limit.js:36`), deduplicación de intents Fase 1 sin `actor_id`, y retención de metadatos EXIF/GPS en imágenes subidas (`lib/server/milestones.js:96-127`).
 - El panel de tesorería muestra la identidad del canal puente, mientras que la validación fiscal está disponible por API. La resolución de disputas del árbitro también se expone por API. El rechazo de un hito registra una decisión local.
 - El perfil de organización muestra el estado de RUT. El repositorio no incluye un flujo de verificación de RUT ni detección automática de rostros en las imágenes.
 - El impacto del donante se calcula al cargar la vista desde los saldos locales. La lectura de liquidez en vivo está en el endpoint de escrow.

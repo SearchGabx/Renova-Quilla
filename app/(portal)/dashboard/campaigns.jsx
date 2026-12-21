@@ -13,6 +13,7 @@ import FormError from "@quilla-design/ui/FormError";
 import { useToast } from "@quilla-design/contexts/ToastContext";
 import { useAsyncAction } from "@quilla-design/hooks/useAsyncAction";
 import { cop } from "@/lib/navigation";
+import { confirmSubmission } from "@/lib/confirm-submission";
 import {
   api,
   signTransactionWithVarial,
@@ -21,23 +22,12 @@ import {
 import { ConfirmModal } from "./credentials";
 import { InvoiceModal, InvoiceView } from "../invoice";
 
-export async function settleSigned(path, body) {
+export async function settleSigned(path, body, { stopBeforeRelease = false } = {}) {
   let current = await api(path, "POST", body);
-  let escrowConfirmAttempts = 0;
-  while (current.unsigned_xdr || current.next_phase ||
-    (current.operation_type === "escrow_deploy" && current.status === "submitted")) {
-    if (current.operation_type === "escrow_deploy" && current.status === "submitted") {
-      if (escrowConfirmAttempts++ >= 4) {
-        throw new Error("El despliegue sigue pendiente en Stellar Testnet. Reintenta la confirmación.");
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      current = await api(path, "POST", {
-        intent_id: current.intent_id,
-        status: "confirmed",
-        tx_hash: current.tx_hash,
-      });
-      continue;
-    }
+  while (true) {
+    current = await confirmSubmission(path, current, api);
+    if (stopBeforeRelease && current.next_phase === "release") return current;
+    if (!current.unsigned_xdr && !current.next_phase) break;
     if (!current.unsigned_xdr && current.next_phase) {
       current = await api(path, "POST", { phase: current.next_phase });
       continue;
@@ -767,6 +757,7 @@ function MilestoneSupportWizard({
 }
 
 export function MilestoneSupport({
+  editable = true,
   path,
   amount,
   status,
@@ -786,7 +777,7 @@ export function MilestoneSupport({
   const canSubmitEvidence = ["Pending", "Rejected"].includes(status);
   const canUpdateXml =
     status === "Submitted" && rawValidationStatus !== "valid";
-  const canOpenWizard = canSubmitEvidence || canUpdateXml;
+  const canOpenWizard = editable && (canSubmitEvidence || canUpdateXml);
 
   const consultXml = () =>
     run(async () => {

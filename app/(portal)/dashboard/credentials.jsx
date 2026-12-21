@@ -1,4 +1,5 @@
 "use client";
+import { confirmSubmission } from "@/lib/confirm-submission";
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@quilla-design/ui/Button";
@@ -181,11 +182,12 @@ async function settleCredential(path) {
       prepared.signer_address,
     );
     const txHash = await submitSignedXdr(signed);
-    return api(path, "POST", {
+    const submitted = await api(path, "POST", {
       intent_id: prepared.intent_id,
       status: "confirmed",
       tx_hash: txHash,
     });
+    return await confirmSubmission(path, submitted, api);
   } catch (error) {
     if (prepared.intent_id && error.rejected) {
       await api(path, "POST", {

@@ -268,6 +268,7 @@ export default async function Organization({ user, page, id }) {
                     )}
                     {(editable || m.invoice_id) && (
                       <MilestoneSupport
+                        editable={editable}
                         path={path}
                         amount={m.amount_cop}
                         status={m.status}

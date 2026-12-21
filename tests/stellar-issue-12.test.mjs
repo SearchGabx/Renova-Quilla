@@ -261,8 +261,9 @@ function createIssue12MockDb({ campaign, milestones = [], invoices = [] }) {
         const m = state.milestones.get(args[3]);
         m.status = args[0];
         m.reason_code = args[1];
-        m.dispute_resolution = args[0];
+        m.dispute_resolution = args[4];
         m.dispute_resolve_tx_hash = args[2];
+        if (args[0] === "Released") m.release_tx_hash = args[2];
         return { rows: [] };
       }
       if (sql.includes("INSERT INTO audit_log")) {
@@ -1091,8 +1092,9 @@ test("Issue #12 dispute escalation (org) and arbitrator-only resolution (Dispute
     fetchImpl: mockFetch,
     env: { RENOVA_DEMO: "false" },
   });
-  assert.equal(resApprConf.status, "Approved");
+  assert.equal(resApprConf.status, "Released");
   assert.equal(resApprConf.dispute_resolution, "Approved");
+  assert.equal(db.state.milestones.get(mApproveId).release_tx_hash, "9".repeat(64));
 
   // 5. Arbitrator resolves second disputed milestone -> Rejected with reason_code
   const resRejPrep = await executeMilestoneDisputeWorkflow(db, {

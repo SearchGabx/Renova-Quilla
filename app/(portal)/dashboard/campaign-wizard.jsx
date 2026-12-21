@@ -42,6 +42,7 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Cultura");
   const [summary, setSummary] = useState("");
+  const [proposal, setProposal] = useState({ problem: "", profile: "", count: "", location: "" });
   const [goal, setGoal] = useState("");
   const [milestones, setMilestones] = useState([emptyMilestone(), emptyMilestone()]);
   const { loading, error, run, setError } = useAsyncAction();
@@ -81,6 +82,7 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
     setTitle("");
     setCategory("Cultura");
     setSummary("");
+    setProposal({ problem: "", profile: "", count: "", location: "" });
     setGoal("");
     setMilestones([emptyMilestone(), emptyMilestone()]);
     setError("");
@@ -98,6 +100,10 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
         title: title.trim(),
         category,
         public_summary: summary.trim(),
+        problem_summary: proposal.problem.trim() || undefined,
+        beneficiary_profile: proposal.profile.trim() || undefined,
+        beneficiary_count: proposal.count ? Number(proposal.count) : undefined,
+        location_label: proposal.location.trim() || undefined,
         goal_cop: goalValue,
         milestones: milestones.map((m) => ({
           title: m.title.trim(),
@@ -237,9 +243,27 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
                   placeholder="¿Qué harás con los fondos y a quién beneficia?"
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
-                  maxLength={600}
+                  maxLength={500}
                   autoFocus
                 />
+                <div className="grid gap-group pt-group">
+                  <Text variant="label-lg">Ficha pública opcional</Text>
+                  <Text variant="body-sm" tone="muted">Describe el proyecto sin incluir nombres ni datos personales.</Text>
+                  {[
+                    ["problem", "Problema que aborda", 300],
+                    ["profile", "Perfil beneficiario", 200],
+                    ["location", "Barrio o municipio", 120],
+                  ].map(([key, label, limit]) => (
+                    <label key={key} className="grid gap-1">
+                      <span className="type-label-md">{label}</span>
+                      <Input value={proposal[key]} maxLength={limit} onChange={(value) => setProposal((p) => ({ ...p, [key]: value }))} />
+                    </label>
+                  ))}
+                  <label className="grid gap-1">
+                    <span className="type-label-md">Cantidad estimada de beneficiarios</span>
+                    <Input value={proposal.count} inputMode="numeric" maxLength={9} onChange={(value) => setProposal((p) => ({ ...p, count: digits(value).slice(0, 9) }))} />
+                  </label>
+                </div>
               </div>
             )}
 
@@ -362,6 +386,10 @@ function CampaignWizardModal({ open, onClose, triggerRef }) {
                   <Text variant="body-md" tone="muted">
                     {summary.trim()}
                   </Text>
+                  {proposal.problem && <Text variant="body-md">Problema · {proposal.problem.trim()}</Text>}
+                  {proposal.profile && <Text variant="body-md">Beneficiarios · {proposal.profile.trim()}</Text>}
+                  {proposal.count && <Text variant="body-md">Cantidad estimada · {proposal.count}</Text>}
+                  {proposal.location && <Text variant="body-md">Ubicación · {proposal.location.trim()}</Text>}
                 </div>
                 <ol className="flex flex-col border-t border-border pt-group" role="list">
                   {milestones.map((m, i) => (

@@ -38,6 +38,7 @@ npm run stellar:verify
 ## 3. Activo de prueba y equivalencia COP / token
 
 - **Activo por defecto:** `USDC` en Stellar Testnet (`TEST_ASSET_CODE=USDC`, emisor oficial Circle Testnet `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`).
+- **Dirección del activo:** la documentación de Trustless Work sobre [trustlines](https://docs.trustlesswork.com/trustless-work/introduction/stellar-and-soroban-the-backbone-of-trustless-work/trustlines) indica usar el emisor `G...`. El cliente envía el emisor. Queda pendiente verificar el payload contra la API de Testnet antes de cambiarlo a un SAC.
 - **Precisión:** `7` decimales (`1 token = 10_000_000 stroops`), estándar nativo de Stellar.
 - **Tasa fija de demo:** `COP_PER_TEST_TOKEN=4000` (`4.000 COP = 1.0000000 USDC`).
 - **Aritmética exacta:** Todas las conversiones en `lib/server/stellar/asset.js` usan `BigInt` en stroops, sin punto flotante IEEE-754.
@@ -60,7 +61,7 @@ Cada vinculación de wallet exige demostrar posesión criptográfica de la direc
 
 1. **Solicitar reto:** `POST /api/v1/me/wallet` (o `PATCH /api/v1/me/wallet` con `{ "action": "challenge", "stellar_address": "G..." }`).
    - El backend emite un `nonce` aleatorio de 32 bytes, fija caducidad (`WALLET_CHALLENGE_TTL_SECONDS`, por defecto `300s`) y devuelve tanto:
-     - `challenge_xdr`: transacción `ManageData` con secuencia `0` (estilo SEP-10, no ejecutable en cadena) firmable con `signTransaction` en Varial Wallet.
+     - `challenge_xdr`: transacción `ManageData` con secuencia `0` (estilo SEP-10, no ejecutable en cadena) firmable con `signTransaction` en Varial Wallet. *(Bug actual: `lib/server/stellar/wallet.js:86` pasa `new Account(stellarAddress, "0")`, lo que `TransactionBuilder` incrementa a secuencia `1`; corregir a `"-1"`.)*
      - `challenge_message`: mensaje canónico SEP-53 firmable con `signMessage`.
 2. **Confirmar firma:** `PATCH /api/v1/me/wallet`
    - Con XDR firmado: `{ "challenge_id": "...", "stellar_address": "G...", "network_passphrase": "Test SDF Network ; September 2015", "signed_xdr": "..." }`
@@ -108,6 +109,8 @@ sequenceDiagram
 ### Garantías de idempotencia y seguridad
 
 - **Unicidad por hash:** `stellar_intents.tx_hash` es `UNIQUE`; un mismo hash no puede conciliar dos intenciones distintas (`409`).
+- **Vinculación `expected_tx_hash` (pendiente crítico):** `reconcileSigningIntent` (`lib/server/stellar/reconcile.js:244-395`) debe persistir y validar `expected_tx_hash` (hash de `unsigned_xdr`) contra el `tx_hash` recibido para evitar que un hash ajeno confirmado en Testnet concilie la intención.
+- **Transacciones cortas sin HTTP (pendiente crítico):** Las llamadas a Soroban RPC, Horizon y Trustless Work no deben ejecutarse dentro de transacciones `FOR UPDATE` (`lib/server/db.js`). Además, en `reconcile.js:348-366`, `status='failed'` y el `audit_log` se pierden por `ROLLBACK` cuando se lanza `409`; deben confirmarse antes de responder `409`.
 - **Reintentos seguros:** Reenviar el mismo `(intent_id, tx_hash)` ya confirmado devuelve `{ status: "confirmed", idempotent: true }` sin duplicar efectos locales.
 - **Cancelación limpia:** Si el usuario cancela en Varial Wallet, el estado pasa a `cancelled` sin mutar saldos, credenciales ni hitos.
 - **Sin efectos prematuros:** Ninguna proyección local (credencial activa, escrow desplegado, aporte en `EscrowFunded`, hito `Released`) se aplica antes de confirmar `SUCCESS` en Stellar Testnet.
@@ -179,7 +182,7 @@ npm run stellar:badge -- <ORG_PUBLIC_KEY_G...>
 - **`POST /api/v1/admin/projects/:campaignId/milestones/:milestoneId/reject`**: transiciona `Submitted → Rejected` con `reason_code` validado y registro en `audit_log`.
 - **`POST /api/v1/projects/:campaignId/milestones/:milestoneId/dispute`**:
   - Escalado (`org`): `Rejected → Disputed` mediante `dispute-milestone`.
-  - Resolución (`admin` con wallet `DISPUTE_RESOLVER_ADDRESS`): `Disputed → Approved | Rejected` mediante `resolve-milestone-dispute` (`403` para cualquier otra cuenta).
+  - Resolución (`admin` con wallet `DISPUTE_RESOLVER_ADDRESS`): la decisión `Approved` se proyecta como `Released` al confirmar el pago. La decisión `Rejected` conserva el estado `Rejected`. Sigue pendiente registrar el reembolso a la fundación y reflejarlo en el saldo.
 
 ## 9. Pruebas reproducibles
 

@@ -31,7 +31,7 @@ npm run db:seed
 npm run dev
 ```
 
-Abre [Renova](http://localhost:3000). `npm run db:seed` aplica las migraciones y crea las cuentas de prueba. Las campañas simuladas se cargan únicamente en la demo local, cuando el contrato de credenciales y la API de Trustless Work están sin configurar. El comando conserva las cuentas y campañas existentes. Para aplicar solo las migraciones ejecuta `npm run db:setup`.
+Abre [Renova](http://localhost:3000). `npm run db:seed` aplica las migraciones y crea las cuentas de prueba. Las campañas simuladas y el estado acreditado inicial de `org@renova.test` se cargan únicamente en la demo local (`RENOVA_DEMO=true`), cuando `RENOVA_BADGE_CONTRACT_ID` y `TRUSTLESS_WORK_API_KEY` están sin configurar (`db/setup.mjs`). Con servicios de Testnet configurados, `org@renova.test` inicia con `credential_status = 'None'` y se omiten las campañas demo. El comando conserva las cuentas y campañas existentes. Para aplicar solo las migraciones ejecuta `npm run db:setup`.
 
 | Cuenta local | Recorrido |
 | --- | --- |
@@ -49,7 +49,7 @@ Las tres cuentas usan la contraseña configurada al sembrar. Para probar la acad
 - Soporte privado de texto ficticio, confirmación de privacidad, hash con nonce y XML generado para un concepto sin impuestos. El administrador valida el último XML y solo puede liberar un hito con saldo suficiente. La disputa queda pendiente del árbitro.
 - Las rutas de informes con sufijo `.pdf` y el comprobante devuelven HTML imprimible. El navegador permite guardarlo como PDF.
 
-Usa datos ficticios. Las credenciales, el escrow, la asociación de wallet y las transferencias se simulan localmente. La cancelación se limita a proyectos sin aportes. El modo de prueba deja los hashes de transacción vacíos. Las variables de Testnet están reservadas para las siguientes iteraciones. Desactivar `RENOVA_DEMO` bloquea las operaciones simuladas. La firma de Varial, el contrato Soroban, Trustless Work, el filtro de archivos, la revisión KYC y la expedición fiscal tienen tareas propias en el spec.
+Usa datos ficticios en local. El repositorio ya incluye la integración con **Stellar Testnet**, **Varial Wallet**, el contrato Soroban **`renova_badge`** (`contracts/renova_badge`), **Trustless Work** (`lib/server/stellar/*`) y la firma de aportes (`app/(portal)/donate.jsx`). Cuando `RENOVA_DEMO=true` y los servicios de Testnet no están configurados, las credenciales, el escrow, la vinculación de wallet y las transferencias se simulan localmente con hashes vacíos. Desactivar `RENOVA_DEMO` bloquea las operaciones simuladas. Los pendientes y bloqueos conocidos antes de cerrar Testnet están documentados en [CONTEXT.md](CONTEXT.md), [2026-12-20_DRIFT_REPORT.md](2026-12-20_DRIFT_REPORT.md) y [docs/STELLAR_INTEGRATION.md](docs/STELLAR_INTEGRATION.md).
 
 ## Desarrollo
 

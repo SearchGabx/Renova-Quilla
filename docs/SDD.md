@@ -31,7 +31,7 @@ flowchart LR
     Stellar["Integración Stellar: lib/server/stellar/*"]
   end
 
-  PG[("PostgreSQL (001-007)")]
+  PG[("PostgreSQL (001-008)")]
   RPC["Soroban Testnet RPC (renova_badge + escrows)"]
   Horizon["Stellar Horizon Testnet (pagos puente + cuentas)"]
   TW["Trustless Work API (dev.api.trustlesswork.com)"]
@@ -60,7 +60,7 @@ flowchart LR
 | `lib/server/` | Pool PostgreSQL, sesión JWT, rate limiting, cifrado AES-256-GCM, tokens HMAC, filtro PII/XML, reportes HTML imprimibles (`extras.js`) y servicios de dominio. | [DB-SESSION.md](./DB-SESSION.md) |
 | `lib/server/stellar/` | Conversión `COP ↔ stroops`, configuración Testnet, retos de wallet, conciliación de `stellar_intents`, cliente Soroban (`renova_badge`) y cliente/orquestación Trustless Work. | [STELLAR_INTEGRATION.md](./STELLAR_INTEGRATION.md) |
 | `contracts/renova_badge/` | Contrato inteligente en Rust (`RenovaBadgeContract`) para emitir, revocar y consultar la Credencial RENOVA on-chain. | [lib.rs](../contracts/renova_badge/src/lib.rs) |
-| `db/` | Ejecutor transaccional de migraciones con bloqueo consultivo (`pg_advisory_xact_lock`), semillas de demo, alta privada de `admin` por `stdin` y DDL versionado (`001`–`007`). | [setup.mjs](../db/setup.mjs) |
+| `db/` | Ejecutor transaccional de migraciones con bloqueo consultivo (`pg_advisory_xact_lock`), semillas de demo, alta privada de `admin` por `stdin` y DDL versionado (`001`–`008`). | [setup.mjs](../db/setup.mjs) |
 | `quilla-design/` | Frontera visual (tokens, tema claro/oscuro, primitivos UI y modales); no contiene lógica de negocio ni acceso a datos. | [README.md](../quilla-design/README.md) |
 
 ## 3. Modo dual (`RENOVA_DEMO=true` vs `RENOVA_DEMO=false`)
@@ -91,12 +91,12 @@ El sistema soporta dos modos sobre la misma lógica de negocio:
    - `DirectToOrg`: fondea el escrow → tras confirmar `stellar_tx_hash`, registra `EscrowFunded` y suma a `project_balances.raised`.
    - `ViaFoundation`: transfiere a `FOUNDATION_ADDRESS` → tras confirmar `stellar_tx_hash`, registra `ReceivedByFoundation` (**excluido de `raised`**). Solo cuando tesorería ejecuta `forward` y confirma un segundo hash distinto (`funding_tx_hash`), pasa a `EscrowFunded` y suma a `raised`. `tax_eligible` es columna `GENERATED ALWAYS AS (donation_channel = 'ViaFoundation') STORED`.
 4. **Ciclo de vida de hitos y cancelación:**
-   - Transiciones de `milestones.status`: `Pending → Submitted → Approved → Released`, o `Submitted → Rejected` (con `reason_code`). Desde `Rejected`, la organización corrige y reenvía evidencia o escala a `Disputed`. Solo `DISPUTE_RESOLVER_ADDRESS` resuelve `Disputed` fijando `dispute_resolution` (`Approved` o `Rejected`, nunca confundido con hashes `*_tx_hash`).
+   - Transiciones de `milestones.status`: `Pending → Submitted → Approved → Released`, o `Submitted → Rejected` (con `reason_code`). Desde `Rejected`, la organización corrige y reenvía evidencia o escala a `Disputed`. Solo `DISPUTE_RESOLVER_ADDRESS` resuelve `Disputed` fijando `dispute_resolution` (`Approved` → pasa a `Released` con `release_tx_hash`, o `Rejected`, nunca confundido con hashes `*_tx_hash`).
    - Liberar exige último `invoice_xml.validation_status = 'valid'` y liquidez `raised ≥ released + amount_cop` (local y on-chain).
    - Cancelar una campaña con saldo bloqueado ejecuta reembolso a nivel de campaña en stroops exactos (`DirectToOrg` al donante, `ViaFoundation` a `FOUNDATION_ADDRESS`) y deja trazabilidad explícita de los aportes aún en `ReceivedByFoundation`.
 5. **Trazabilidad QR y documentos distintos:** El QR de `DirectToOrg` apunta a `stellar_tx_hash`; el de `ViaFoundation` espera `funding_tx_hash` y advierte que compartirlo expone wallet, monto y hora. La Credencial RENOVA (organización) y el Certificado de Donación (`ViaFoundation`, tras validación fiscal manual en `007`) son documentos independientes.
 
-### Entidades principales (PostgreSQL `001`–`007`)
+### Entidades principales (PostgreSQL `001`–`008`)
 - **Identidad y acceso:** `users` (`org | donor | admin`, `stellar_address UNIQUE`), `organizations` (`1:1` con `users`), `auth_rate_limits`, `wallet_challenges`, `schema_migrations`.
 - **Operación y contabilidad:** `module_progress` (`3` por org), `campaigns`, `milestones`, `donation_receipts`, vista `project_balances` (`raised` solo `EscrowFunded`, `released` solo `Released`).
 - **Privacidad, intents y trazabilidad:** `evidence_files`, `invoice_xml`, `stellar_intents`, `audit_log`.
@@ -135,7 +135,7 @@ Estados de `stellar_intents`: `prepared | submitted | verifying | confirmed | fa
 | :--- | :--- | :--- |
 | **1. Vínculo `expected_tx_hash`** | `lib/server/stellar/reconcile.js`, `stellar_intents` | `reconcileSigningIntent` no compara `tx_hash` contra el hash del `unsigned_xdr` preparado, permitiendo conciliar hashes ajenos de Testnet. |
 | **2. Contratos Trustless Work V1 + SAC** | `lib/server/stellar/trustless-work.js`, `escrow.js` | `trustline.address` envía issuer clásico `G...` en lugar de SAC `C...`; nombres de campos y endpoints de cancelación multi-hito deben alinearse contra `dev.api.trustlesswork.com` real. |
-| **3. Rutas `invoice-xml` bloqueadas** | `app/api/v1/.../invoice-xml/route.js` | Pasan `simulated=true` a `endpoint(...)`, devolviendo `503` con `RENOVA_DEMO=false` y bloqueando todas las liberaciones de hitos. |
-| **4. Panel `admin` incompleto para firma** | `app/(portal)/dashboard/admin.jsx`, `campaigns.jsx` | Falta `<WalletPanel>` en `admin`, falta botón de liberación para hitos `Approved` y `settleSigned` no sondea `status: "submitted"`. |
+| **3. Rutas `invoice-xml` bloqueadas** | `app/api/v1/.../invoice-xml/route.js` | **Resuelto:** se retiró `simulated=true` en `POST` y `PATCH`. |
+| **4. Panel `admin` y UI de firma** | `app/(portal)/dashboard/admin.jsx`, `campaigns.jsx`, `organization.jsx` | **Parcial:** resueltos `confirmSubmission` (`lib/confirm-submission.js`), campañas `Cancelled` en Tesorería, enlaces `pending`, `cancelBlocked` con `RENOVA_DEMO=true`, `campaignActive` en `Review` y `editable` en `MilestoneSupport`. Pendiente verificar `<WalletPanel>` / botón de liberación independiente para `Approved` y separación multi-firmante en UI. |
 | **5. Secuencia SEP-10 y sesión en evidencias** | `lib/server/stellar/wallet.js`, `evidence/[token]/route.js` | `new Account(pub, "0")` genera secuencia `"1"` en vez de `"0"` (`"-1"`); `/admin/evidence/[token]` autoriza solo por token sin sesión `admin`. |
 | **6. HTTP externo dentro de `FOR UPDATE` y rollback de `failed`** | `lib/server/db.js`, `lib/server/stellar/reconcile.js` | Llamadas RPC/Trustless Work sostienen locks `FOR UPDATE` (riesgo de agotamiento de pool) y lanzar error revierte `status='failed'` en `stellar_intents`. |

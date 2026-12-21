@@ -55,6 +55,21 @@ async function Detail({ params, searchParams }) {
           </Text>
           <h1>{p.title}</h1>
           <Text variant="body-lg" className="max-w-reading">{p.public_summary}</Text>
+          {(p.problem_summary || p.beneficiary_profile || p.beneficiary_count || p.location_label) && (
+            <dl className="grid gap-group rounded-2xl bg-surface-low p-block sm:grid-cols-2">
+              {[
+                ["Problema", p.problem_summary],
+                ["Perfil beneficiario", p.beneficiary_profile],
+                ["Cantidad estimada", p.beneficiary_count],
+                ["Barrio o municipio", p.location_label],
+              ].filter(([, value]) => value).map(([label, value]) => (
+                <div key={label} className="grid gap-1">
+                  <dt className="type-label-md text-text-muted">{label}</dt>
+                  <dd className="type-body-md">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           <div className="flex flex-wrap items-center gap-group">
             <Link
               className="inline-link inline-flex items-center gap-group type-label-lg"

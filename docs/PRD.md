@@ -25,7 +25,7 @@ Las organizaciones comunitarias necesitan financiamiento transparente para proye
    - Solo con `3/3` aprobados el administrador firma `grant_badge` en el contrato `renova_badge` (Soroban Testnet). La revocación (`revoke_badge`) bloquea campañas nuevas y conserva historial.
 2. **Despliegue de campaña multi-hito (con ficha de propuesta):**
    - Exige meta en COP enteros positivos y suma exacta de `1..20` hitos igual a la meta.
-   - Incluye una ficha corta y estructurada que explica el *porqué* de la solicitud sin exponer datos personales: **problema** (resumen breve), **perfil beneficiario**, **cantidad estimada** y **barrio o municipio**.
+   - Incluye una ficha corta y estructurada *(pendiente de implementación en Fase 3, ver [ROADMAP.md](./ROADMAP.md))* que explica el *porqué* de la solicitud sin exponer datos personales: **problema** (resumen breve), **perfil beneficiario**, **cantidad estimada** y **barrio o municipio**.
    - Antes de crear el escrow en Trustless Work, el backend revalida `has_active_badge` en Soroban RPC; si falla el RPC o la credencial no está activa, se bloquea la creación (*fail-closed*).
    - Los roles on-chain se configuran con separación explícita: organización como `serviceProvider`/`receiver`, cuentas configurables para `APPROVER_ADDRESS` y `RELEASE_SIGNER_ADDRESS`, cuenta puente `FOUNDATION_ADDRESS`, `PLATFORM_ADDRESS` y árbitro independiente `DISPUTE_RESOLVER_ADDRESS`.
 3. **Aportes en dos canales (`DirectToOrg` vs `ViaFoundation`):**
@@ -34,7 +34,7 @@ Las organizaciones comunitarias necesitan financiamiento transparente para proye
 4. **Ejecución por hitos, privacidad y arbitraje:**
    - Máquina de estados: `Pending → Submitted → Approved → Released`, o `Submitted → Rejected` (con `reason_code`), desde donde la organización corrige y reenvía o escala a `Disputed`.
    - Soportes (texto o imagen `JPEG`/`PNG`/`WebP` ≤ 2 MB) se filtran contra PII, se cifran en PostgreSQL y se hashean con `SHA-256(contenido + nonce privado)`. **Solo el hash sale a la cadena.** La descarga de evidencias descifradas está restringida a sesiones `admin` autenticadas.
-   - Toda liberación exige XML validado (`valid`) y liquidez verificada (`raised ≥ released + amount_cop`), tanto en modo demo como en Testnet. Solo el árbitro (`DISPUTE_RESOLVER_ADDRESS`) resuelve disputas a `Approved` o `Rejected`.
+   - Toda liberación exige XML validado (`valid`) y liquidez verificada (`raised ≥ released + amount_cop`), tanto en modo demo como en Testnet. Solo el árbitro (`DISPUTE_RESOLVER_ADDRESS`) resuelve disputas a `Approved` (que libera fondos y deja el hito en `Released`) o `Rejected`.
    - La cancelación con reembolso opera a nivel de campaña, dando trazabilidad tanto al saldo bloqueado en escrow como al saldo pendiente en cuenta puente.
 5. **Trazabilidad pública y certificados:**
    - QR de `DirectToOrg` apunta a `stellar_tx_hash`; QR de `ViaFoundation` espera `funding_tx_hash` y advierte que compartir el QR expone wallet, monto y hora.

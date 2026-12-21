@@ -4,7 +4,7 @@ Hoja de ruta por fases desde el MVP local hasta la operación verificada en Stel
 Alineada con [PRD.md](./PRD.md), [SDD.md](./SDD.md) y [CONTEXT.md](../CONTEXT.md).
 
 ## Fase 1 — MVP Funcional y 16 Issues Base (Completada)
-- [x] Esquema PostgreSQL versionado (`001`–`007`), semillas de demo, sesión JWT + rate limiting y alta privada de administradores (`#1`, `#5`, `#14`).
+- [x] Esquema PostgreSQL versionado (`001`–`008`), semillas de demo, sesión JWT + rate limiting y alta privada de administradores (`#1`, `#5`, `#14`).
 - [x] Sistema de diseño Quilla Design (`@quilla-design/`), vistas públicas, registro/acceso y paneles por rol (`#3`, `#4`, `#7`, `#8`, `#11`, `#13`, `#15`, `#16`).
 - [x] Soportes cifrados (texto/imagen), URLs temporales HMAC y validación/generación de XML sin XXE (`#10`).
 - [x] Integración Stellar Testnet, retos de wallet, contrato Soroban `renova_badge`, cliente Trustless Work multi-hito y conciliación de aportes/hitos con pruebas reproducibles (`#2`, `#6`, `#9`, `#12`).
@@ -18,15 +18,19 @@ Cierre de los bloqueadores identificados en [SDD.md §7](./SDD.md#7-brechas-bloq
   - Filtrar deduplicación de intents por `actor_id = user.id` y añadir reconciliación perezosa *on-read* para intents huérfanos.
 - [ ] **Alineación real con Trustless Work V1 y Soroban:**
   - Configurar `TEST_ASSET_SAC_ID` (`C...`) para `trustline.address` y alinear nombres/tipos de payload y cancelación multi-hito contra `dev.api.trustlesswork.com`.
-  - Extraer `contractId` desplegado desde `getTransaction` en servidor y corregir la contabilidad/estado al resolver disputas de hitos.
+  - [x] Corregir transición `Disputed → Released` + `release_tx_hash` al resolver disputas como `Approved` (`milestones-reconcile.js`).
+  - [ ] Extraer `contractId` desplegado desde `getTransaction` en servidor y definir contabilidad de reembolso cuando una disputa se resuelve `Rejected`.
   - Corregir secuencia SEP-10 en `buildWalletChallenge` (`"-1"` → secuencia `"0"`).
 - [ ] **Paridad de negocio y desbloqueo de UI en Testnet:**
-  - Retirar `simulated = true` de `POST/PATCH .../invoice-xml`.
-  - Añadir `<WalletPanel>` al dashboard `admin`, botón de liberación independiente para hitos `Approved` y manejo/sondeo de `status: "submitted"` en `settleSigned` y `settleCredential`.
+  - [x] Retirar `simulated = true` de `POST/PATCH .../invoice-xml`.
+  - [x] Manejo/sondeo acotado de `status: "submitted"` en `settleSigned` y `settleCredential` (`lib/confirm-submission.js`).
+  - [x] Corregir bugs de UI en `admin.jsx`, `organization.jsx` y `projects.js` (campañas canceladas en Tesorería, links 404 a `pending`, `cancelBlocked` con `RENOVA_DEMO=true`, `campaignActive` en `Review` y `editable` en `MilestoneSupport`).
+  - [ ] Verificar `<WalletPanel>` en `admin`, botón de liberación independiente para hitos `Approved` y soporte multi-firmante en UI.
 - [ ] **Seguridad directa del MVP:**
-  - Exigir sesión `admin` activa en `GET /api/v1/admin/evidence/[token]` y derivar en memoria subclaves separadas para AES-GCM y HMAC.
-  - Arreglar validación de `Origin` detrás de proxies TLS (`APP_ORIGIN` / `x-forwarded-proto` confiable) y corregir el bucket `"shared"` en `auth-rate-limit.js`.
-  - Evitar exposición de wallets en endpoints públicos (`GET /orgs/:orgId/credential`, `GET /projects/:campaignId/escrow`) y eliminar metadatos EXIF de imágenes subidas.
+  - [x] Evitar exposición de wallets en endpoints públicos (`GET /orgs/:orgId/credential`, `GET /projects/:campaignId/escrow`).
+  - [ ] Exigir sesión `admin` activa en `GET /api/v1/admin/evidence/[token]` y derivar en memoria subclaves separadas para AES-GCM y HMAC.
+  - [ ] Arreglar validación de `Origin` detrás de proxies TLS (`APP_ORIGIN` / `x-forwarded-proto` confiable) y corregir el bucket `"shared"` en `auth-rate-limit.js`.
+  - [ ] Eliminar metadatos EXIF de imágenes subidas y alinear el aviso de privacidad QR en `extras.js` / `receipt-dialog.jsx`.
 
 ## Fase 3 — Despliegue y Evidencia en Vivo en Stellar Testnet
 - [ ] Compilar y desplegar `contracts/renova_badge` en Stellar Testnet (idealmente migrando `init` a `__constructor` atómico) y registrar `RENOVA_BADGE_CONTRACT_ID`.
