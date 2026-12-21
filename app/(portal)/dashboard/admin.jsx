@@ -294,27 +294,29 @@ function OrganizationReview({ org, user, list, orgCampaigns }) {
   );
 }
 
-async function MilestoneControls({ user, item, campaignActive = true, liquidity }) {
+async function MilestoneControls({ user, item }) {
   const params = { campaignId: item.campaign_id, milestoneId: item.id };
   const path = "/admin/projects/" + item.campaign_id + "/milestones/" + item.id;
   const doc = item.invoice_id ? await getInvoice({ user, params }) : null;
   const hasEvidence = ["Submitted", "Approved", "Released"].includes(item.status);
   const file = hasEvidence ? await evidence({ params }).catch(() => null) : null;
-  const actionable =
-    campaignActive && ["Submitted", "Approved"].includes(item.status);
-  const fundedEnough =
-    liquidity.raised_cop >= liquidity.released_cop + Number(item.amount_cop);
-  const canApprove =
-    actionable && doc?.validation_status === "valid" && fundedEnough;
-  const approveHint = !doc
-    ? "Falta el XML de cotización o factura."
-    : doc.validation_status !== "valid"
-      ? "Valida primero el XML."
-      : !fundedEnough
-        ? "Saldo en escrow insuficiente (" +
-          cop(liquidity.available_to_release_cop) +
-          " disponibles)."
-        : "";
+  const active = item.campaign_status === "Active";
+  const actionable = active && ["Submitted", "Approved"].includes(item.status);
+  const { accounts } = getStellarConfig();
+  const releaseOnly = item.status === "Approved";
+  const signer = releaseOnly ? accounts.releaseSigner : accounts.approver;
+  const approveOnly = item.has_contract && !releaseOnly;
+  let approveHint = "";
+  if (!doc) approveHint = "Falta el XML de cotización o factura.";
+  else if (doc.validation_status === "rejected") approveHint = "La organización debe corregir el XML.";
+  else if (doc.validation_status !== "valid") approveHint = "Valida primero el XML.";
+  else if (item.available_cop < item.amount_cop) {
+    approveHint = "Saldo en escrow insuficiente (" + cop(item.available_cop) + " disponibles).";
+  } else if (item.has_contract && !signer) {
+    approveHint = releaseOnly ? "Falta configurar RELEASE_SIGNER_ADDRESS." : "Falta configurar APPROVER_ADDRESS.";
+  } else if (item.has_contract && signer !== user.stellar_address) {
+    approveHint = "Esta operación requiere la wallet " + shortAddress(signer) + " vinculada al administrador.";
+  }
 
   return (
     <>
@@ -333,13 +335,21 @@ async function MilestoneControls({ user, item, campaignActive = true, liquidity 
           hash={file.sha256_hash}
         />
       )}
+      {active && item.status === "Pending" && doc && (
+        <Text variant="body-md" tone="muted">
+          {doc.validation_status === "rejected"
+            ? "La organización debe corregir el XML."
+            : "La organización debe enviar el XML guardado a revisión desde el hito."}
+        </Text>
+      )}
       {actionable && (
         <MilestoneDecision
           approvePath={path + "/approve"}
           rejectPath={path + "/reject"}
-          canApprove={canApprove}
+          canApprove={!approveHint}
           approveHint={approveHint}
-          releaseOnly={item.status === "Approved"}
+          releaseOnly={releaseOnly}
+          approveOnly={approveOnly}
         />
       )}
     </>
@@ -357,7 +367,6 @@ async function AdminCampaignDetail({ user, id }) {
     donations({ user }),
   ]);
   const milestones = queue.filter((m) => m.campaign_id === id);
-  const liquidity = escrow.escrow.liquidity;
   const hasPayments = payments.some((d) => d.campaign_id === id);
   const cancelBlocked = item.status !== "Active" || (demo && hasPayments);
 
@@ -452,12 +461,7 @@ async function AdminCampaignDetail({ user, id }) {
                     qrLabel={"Liberación · " + m.title}
                   />
                 )}
-                <MilestoneControls
-                  user={user}
-                  item={m}
-                  campaignActive={item.status === "Active"}
-                  liquidity={liquidity}
-                />
+                <MilestoneControls user={user} item={m} />
               </li>
             );
           })}
@@ -467,12 +471,7 @@ async function AdminCampaignDetail({ user, id }) {
   );
 }
 
-async function Review({ user, item }) {
-  const escrow = await projectEscrow({
-    params: { campaignId: item.campaign_id },
-  });
-  const liquidity = escrow.escrow.liquidity;
-
+function Review({ user, item }) {
   return (
     <li className="record">
       <div className="record-head">
@@ -495,9 +494,9 @@ async function Review({ user, item }) {
         </div>
       </div>
       <Text variant="body-md" tone="muted" className="tabular-nums">
-        Disponible en escrow · {cop(liquidity.available_to_release_cop)}
+        Disponible en escrow · {cop(item.available_cop)}
       </Text>
-      <MilestoneControls user={user} item={item} liquidity={liquidity} />
+      <MilestoneControls user={user} item={item} />
     </li>
   );
 }

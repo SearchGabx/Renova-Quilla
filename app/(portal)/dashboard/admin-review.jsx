@@ -142,6 +142,7 @@ export function MilestoneDecision({
   canApprove,
   approveHint,
   releaseOnly = false,
+  approveOnly = false,
 }) {
   const [reason, setReason] = useState("");
   const [approveOpen, setApproveOpen] = useState(false);
@@ -154,10 +155,20 @@ export function MilestoneDecision({
 
   const approve = () =>
     run(async () => {
-      const result = await settleSigned(approvePath, {}, { stopBeforeRelease: !releaseOnly });
-      setApproveOpen(false);
-      toast.success(result.status === "Released" ? "Fondos del hito liberados." : "Hito aprobado. La liberación queda pendiente.");
-      router.refresh();
+      try {
+        const result = await settleSigned(approvePath, {}, { stopBeforeRelease: approveOnly });
+        if (result.status === "Released") {
+          toast.success("Fondos del hito liberados.");
+        } else if (result.status === "Approved") {
+          toast.success("Hito aprobado. Falta la firma de liberación.");
+        } else {
+          throw new Error("El hito sigue pendiente de confirmación.");
+        }
+        setApproveOpen(false);
+      } finally {
+        // La aprobación puede haberse confirmado aunque se cancele la segunda firma.
+        router.refresh();
+      }
     });
 
   const reject = () =>
@@ -172,7 +183,7 @@ export function MilestoneDecision({
       router.refresh();
     });
 
-  const actionLabel = releaseOnly ? "Liberar fondos" : "Aprobar hito";
+  const actionLabel = releaseOnly ? "Liberar fondos" : approveOnly ? "Aprobar hito" : "Aprobar y liberar";
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-group border-t border-border pt-block">
@@ -209,14 +220,16 @@ export function MilestoneDecision({
       <ConfirmModal
         open={approveOpen}
         triggerRef={approveRef}
-        title={releaseOnly ? "¿Liberar fondos de este hito?" : "¿Aprobar este hito?"}
+        title={releaseOnly ? "¿Liberar fondos de este hito?" : approveOnly ? "¿Aprobar este hito?" : "¿Aprobar y liberar este hito?"}
         body={
           releaseOnly
             ? "Se enviará el pago de este hito desde el escrow hacia la organización."
-            : "Se aprobará la entrega. La liberación se confirma en un paso independiente."
+            : approveOnly
+              ? "Se aprobará la entrega. La liberación se confirma en un paso independiente."
+              : "Se aprobará la entrega y se liberará el monto del hito desde el escrow hacia la organización."
         }
         confirmLabel={actionLabel}
-        pendingLabel="Liberando…"
+        pendingLabel={approveOnly ? "Aprobando…" : "Liberando…"}
         loading={loading}
         error={error}
         onClose={() => setApproveOpen(false)}

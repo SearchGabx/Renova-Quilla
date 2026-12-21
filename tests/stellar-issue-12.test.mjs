@@ -17,6 +17,7 @@ import {
   executeMilestoneEvidenceOnChain,
   getStellarConfig,
   prepareMilestoneEvidenceOnTrustlessWork,
+  validateUnsignedXdr,
 } from "../lib/server/stellar/index.js";
 
 function randomContractId() {
@@ -222,6 +223,10 @@ function createIssue12MockDb({ campaign, milestones = [], invoices = [] }) {
       }
       if (sql.includes("UPDATE stellar_intents SET status='cancelled'")) {
         state.intents.get(args[0]).status = "cancelled";
+        return { rows: [] };
+      }
+      if (sql.includes("UPDATE stellar_intents SET status='submitted'")) {
+        Object.assign(state.intents.get(args[0]), { status: "submitted", tx_hash: args[1] });
         return { rows: [] };
       }
       if (sql.includes("UPDATE stellar_intents SET status='confirmed'")) {
@@ -595,6 +600,46 @@ test("Issue #12 donations (DirectToOrg & ViaFoundation), bridge exclusion from r
   );
 });
 
+test("XML sin adjuntos: la organización firma la huella y solo se acepta la versión vigente", async () => {
+  const config = makeTestConfig();
+  const user = { id: randomUUID(), role: "org", stellar_address: Keypair.random().publicKey() };
+  const campaign = { id: randomUUID(), trustless_contract_id: randomContractId() };
+  const item = { id: randomUUID(), campaign_id: campaign.id, position: 1, status: "Pending" };
+  const invoice = {
+    id: randomUUID(),
+    milestone_id: item.id,
+    sha256_hash: createHash("sha256").update("soporte privado").digest("hex"),
+    validation_status: "pending",
+  };
+  const db = createIssue12MockDb({ campaign, milestones: [item], invoices: [invoice] });
+  const options = {
+    user, campaign, config, milestoneItem: db.state.milestones.get(item.id),
+    fetchImpl: async (url, options) => {
+      if (url === config.rpcUrl) return Response.json({ result: { status: "SUCCESS", ledger: 123 } });
+      assert.equal(JSON.parse(options.body).newEvidence, invoice.sha256_hash);
+      return Response.json({ unsignedTransaction: makeDummyUnsignedXdr(user.stellar_address) });
+    },
+  };
+  const prepared = await executeMilestoneEvidenceOnChain(db, { ...options, invoice });
+  const body = { intent_id: prepared.intent_id, tx_hash: validateUnsignedXdr(prepared.unsigned_xdr).txHash };
+  assert.equal(options.milestoneItem.status, "Pending");
+  const replaced = createIssue12MockDb({
+    campaign,
+    milestones: [item],
+    invoices: [{ ...invoice, id: randomUUID() }],
+  });
+  replaced.state.intents.set(prepared.intent_id, { ...db.state.intents.get(prepared.intent_id) });
+  await assert.rejects(
+    executeMilestoneEvidenceOnChain(replaced, {
+      ...options, body, milestoneItem: replaced.state.milestones.get(item.id),
+    }),
+    { status: 409, message: /XML cambió/ },
+  );
+  const result = await executeMilestoneEvidenceOnChain(db, { ...options, body });
+  assert.equal(result.status, "Submitted");
+  assert.equal(db.state.intents.get(prepared.intent_id).metadata_json.invoice_id, invoice.id);
+});
+
 test("Issue #12 milestone evidence (hash-only), liquidity checks, signing authority, and release retry", async () => {
   const config = makeTestConfig();
   const orgKey = Keypair.random();
@@ -739,7 +784,7 @@ test("Issue #12 milestone evidence (hash-only), liquidity checks, signing author
     body: {
       intent_id: evPrep.intent_id,
       status: "confirmed",
-      tx_hash: "4".repeat(64),
+      tx_hash: validateUnsignedXdr(evPrep.unsigned_xdr).txHash,
     },
     config,
     fetchImpl: mockFetch,
@@ -808,6 +853,18 @@ test("Issue #12 milestone evidence (hash-only), liquidity checks, signing author
     env: { RENOVA_DEMO: "false" },
   });
   assert.equal(apprPrep.phase, "approve");
+  await assert.rejects(
+    executeMilestoneApproveReleaseWorkflow(db, {
+      user: approverAdmin,
+      campaign: db.state.campaign,
+      milestoneItem: db.state.milestones.get(milestoneId),
+      body: { intent_id: apprPrep.intent_id, tx_hash: "5".repeat(64) },
+      config,
+      fetchImpl: mockFetch,
+    }),
+    { status: 409, message: /firma preparada/ },
+  );
+  assert.equal(db.state.milestones.get(milestoneId).status, "Submitted");
   const apprConf = await executeMilestoneApproveReleaseWorkflow(db, {
     user: approverAdmin,
     campaign: db.state.campaign,
@@ -815,7 +872,7 @@ test("Issue #12 milestone evidence (hash-only), liquidity checks, signing author
     body: {
       intent_id: apprPrep.intent_id,
       status: "confirmed",
-      tx_hash: "5".repeat(64),
+      tx_hash: validateUnsignedXdr(apprPrep.unsigned_xdr).txHash,
     },
     config,
     fetchImpl: mockFetch,
@@ -849,7 +906,19 @@ test("Issue #12 milestone evidence (hash-only), liquidity checks, signing author
   });
   assert.equal(relPrep.phase, "release");
 
-  const relTxHash = "6".repeat(64);
+  const relTxHash = validateUnsignedXdr(relPrep.unsigned_xdr).txHash;
+  const pendingRelease = await executeMilestoneApproveReleaseWorkflow(db, {
+    user: releaseAdmin,
+    campaign: db.state.campaign,
+    milestoneItem: db.state.milestones.get(milestoneId),
+    body: { intent_id: relPrep.intent_id, tx_hash: relTxHash },
+    config,
+    fetchImpl: async () => new Response(null, { status: 404 }),
+    env: { RENOVA_DEMO: "false" },
+  });
+  assert.equal(pendingRelease.intent_status, "submitted");
+  assert.equal(db.state.milestones.get(milestoneId).status, "Approved");
+  db.state.intents.get(relPrep.intent_id).expires_at = new Date(0);
   const relConf = await executeMilestoneApproveReleaseWorkflow(db, {
     user: releaseAdmin,
     campaign: db.state.campaign,

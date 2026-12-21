@@ -4,7 +4,7 @@ import ChipSelect from "@quilla-design/ui/ChipSelect";
 import { ProjectList } from "./cards";
 
 // Directorio de campañas con filtro por categoría. Sin categorías elegidas se muestran todas.
-export default function ProjectDirectory({ items }) {
+export default function ProjectDirectory({ items, heading = "h2" }) {
   const [selected, setSelected] = useState([]);
   const categories = useMemo(
     () =>
@@ -33,7 +33,7 @@ export default function ProjectDirectory({ items }) {
       </p>
       <ProjectList
         items={visible}
-        heading="h2"
+        heading={heading}
         empty={
           items.length
             ? "Ningún proyecto coincide con el filtro."

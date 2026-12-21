@@ -413,6 +413,30 @@ test("cotizaciones y facturas XML: validación, revisión y versionado", async (
     body: { validation_status: "valid", id: v2.data.id },
   });
 
+  const evidencePath = `/projects/${ctx.campaign}/milestones/${ctx.invoiceMilestone}/evidence`;
+  await request(evidencePath, {
+    method: "POST",
+    cookie: ctx.org,
+    body: { invoice_id: v1.data.id },
+    expected: 409,
+  });
+  const submission = await request(evidencePath, {
+    method: "POST",
+    cookie: ctx.org,
+    body: { invoice_id: v2.data.id },
+  });
+  assert.equal(submission.data.status, "Submitted");
+  const approvalPath = `/admin/projects/${ctx.campaign}/milestones/${ctx.invoiceMilestone}/approve`;
+  await request(approvalPath, { method: "POST", cookie: ctx.admin.cookie, expected: 409 });
+  await query(
+    `INSERT INTO donation_receipts(campaign_id, donor_user_id, donation_channel, receipt_status, amount_cop, simulated)
+     SELECT $1,id,'DirectToOrg','EscrowFunded',1000,true FROM users WHERE email='donor@renova.test'`,
+    [ctx.campaign],
+  );
+  const release = await request(approvalPath, { method: "POST", cookie: ctx.admin.cookie });
+  assert.equal(release.data.status, "Released");
+  await request(approvalPath, { method: "POST", cookie: ctx.admin.cookie, expected: 409 });
+
   const logs = await request("/admin/audit-logs", { cookie: ctx.admin.cookie });
   const reviews = logs.data.filter(
     (entry) =>

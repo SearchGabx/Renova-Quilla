@@ -53,7 +53,9 @@ export async function settleSigned(path, body, { stopBeforeRelease = false } = {
           reason: "firma_cancelada_en_varial",
         }).catch(() => {});
         throw new Error(
-          "Firma cancelada en Varial Wallet. La operación no cambió.",
+          current.operation_type === "milestone_release"
+            ? "Hito aprobado. La liberación sigue pendiente de firma."
+            : "Firma cancelada en Varial Wallet.",
         );
       }
       throw error;
@@ -176,7 +178,7 @@ function MilestoneSupportWizard({
   const [fileError, setFileError] = useState("");
   const [privacy, setPrivacy] = useState(false);
   const [showXmlCode, setShowXmlCode] = useState(false);
-  const [savedXmlKey, setSavedXmlKey] = useState("");
+  const [savedXml, setSavedXml] = useState(null);
 
   const { loading, error, run, setError } = useAsyncAction();
   const toast = useToast();
@@ -230,7 +232,7 @@ function MilestoneSupportWizard({
     setFileError("");
     setPrivacy(false);
     setShowXmlCode(false);
-    setSavedXmlKey("");
+    setSavedXml(null);
     setError("");
   };
 
@@ -264,8 +266,9 @@ function MilestoneSupportWizard({
 
   const submitAll = () =>
     run(async () => {
-      if (savedXmlKey !== xmlSignature) {
-        await api(path + "/invoice-xml", "POST", {
+      let invoiceId = savedXml?.id;
+      if (savedXml?.signature !== xmlSignature) {
+        const doc = await api(path + "/invoice-xml", "POST", {
           mode: "generate",
           doc_type: docType,
           supplier_nit: nit,
@@ -276,30 +279,24 @@ function MilestoneSupportWizard({
             },
           ],
         });
-        setSavedXmlKey(xmlSignature);
+        invoiceId = doc.id;
+        setSavedXml({ signature: xmlSignature, id: invoiceId });
       }
 
-      const willSendEvidence = includeEvidence && hasEvidencePayload;
-      if (willSendEvidence) {
-        await settleSigned(
-          path + "/evidence",
-          photo
-            ? {
-                privacy_checked: true,
-                file: { mime_type: photo.mime_type, data: photo.data },
-              }
-            : {
-                privacy_checked: true,
-                text: trimmedText,
-              },
-        );
+      if (includeEvidence) {
+        let support = { invoice_id: invoiceId };
+        if (photo) {
+          support = {
+            privacy_checked: true,
+            file: { mime_type: photo.mime_type, data: photo.data },
+          };
+        } else if (trimmedText) {
+          support = { privacy_checked: true, text: trimmedText };
+        }
+        await settleSigned(path + "/evidence", support);
       }
 
-      toast.success(
-        willSendEvidence
-          ? "Soporte y evidencia enviados a revisión."
-          : "XML guardado.",
-      );
+      toast.success(includeEvidence ? "Hito enviado a revisión." : "XML actualizado.");
       onClose();
       router.refresh();
     });
@@ -772,11 +769,20 @@ export function MilestoneSupport({
   const wizardTrigger = useRef(null);
   const xmlTrigger = useRef(null);
   const { loading, error, run } = useAsyncAction();
+  const router = useRouter();
+  const toast = useToast();
 
   const canSubmitEvidence = ["Pending", "Rejected"].includes(status);
   const canUpdateXml =
     status === "Submitted" && rawValidationStatus !== "valid";
   const canOpenWizard = canSubmitEvidence || canUpdateXml;
+
+  const submitSavedXml = () =>
+    run(async () => {
+      await settleSigned(path + "/evidence", { invoice_id: invoiceId });
+      toast.success("Hito enviado a revisión.");
+      router.refresh();
+    });
 
   const consultXml = () =>
     run(async () => {
@@ -802,9 +808,15 @@ export function MilestoneSupport({
           Ver XML · {validationStatus}
         </Button>
       )}
+      {invoiceId && status === "Pending" && rawValidationStatus !== "rejected" && (
+        <Button shape="pill" variant="action" disabled={loading} onClick={submitSavedXml}>
+          Enviar XML guardado a revisión
+        </Button>
+      )}
       {canOpenWizard && (
         <Button
           ref={wizardTrigger}
+          disabled={loading}
           shape="pill"
           variant="action"
           className="gap-2"
