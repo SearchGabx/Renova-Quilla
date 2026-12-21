@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { demo, rows } from "@/lib/server/db";
-import { modules, ownProjects, project, projects, projectEscrow } from "@/lib/server/projects";
+import { project, projects, projectEscrow } from "@/lib/server/projects";
 import {
   auditLog,
   reviewQueue,
@@ -15,7 +15,9 @@ import { courses } from "./organization";
 import { statusName } from "../shared";
 import Text from "@quilla-design/ui/Text";
 import Icon from "@quilla-design/ui/Icon";
-import { CredentialAction, ModuleApprove, WalletPanel } from "./credentials";
+import { CredentialAction, ModuleApprove, ModuleReject, WalletPanel } from "./credentials";
+import CourseCertificate from "./course-certificate";
+import { CertificateScope, OrgDirectory, OrgMatch } from "./admin-organizations";
 import {
   CancelCampaign,
   EvidenceViewer,
@@ -105,9 +107,10 @@ const credentialTone = { Active: "good", Revoked: "bad" };
 const milestoneTone = { Released: "good", Approved: "good", Rejected: "bad" };
 
 const courseState = {
-  approved: { icon: "check_circle", label: "Aprobado", tone: "good" },
-  completed: { icon: "schedule", label: "Por aprobar" },
-  pending: { icon: "radio_button_unchecked", label: "Sin entregar" },
+  approved: { icon: "check_circle", label: "Aceptado", tone: "good" },
+  completed: { icon: "schedule", label: "Por revisar" },
+  pending: { icon: "radio_button_unchecked", label: "Sin certificado" },
+  rejected: { icon: "cancel", label: "Rechazado", tone: "bad" },
 };
 
 const shortAddress = (a) => a.slice(0, 4) + "…" + a.slice(-4);
@@ -137,17 +140,24 @@ function EmptyState({ children }) {
   );
 }
 
-async function OrganizationReview({ org, user }) {
-  const [list, orgCampaigns] = await Promise.all([
-    modules({ user, params: { orgId: org.id } }),
-    ownProjects({ user, params: { orgId: org.id } }),
-  ]);
+const courseOrder = Object.keys(courses);
+const certificateOrder = { completed: 0, rejected: 1, approved: 2 };
+
+function OrganizationReview({ org, user, list, orgCampaigns }) {
+  const coursesInOrder = [...list].sort(
+    (a, b) => courseOrder.indexOf(a.module_key) - courseOrder.indexOf(b.module_key),
+  );
   const base = "/admin/orgs/" + org.id;
   const badgeConfigured = Boolean(getStellarConfig().badgeContractId);
   const active = org.credential_status === "Active" &&
     (!badgeConfigured || Boolean(org.credential_tx_hash));
   const approved = list.filter((m) => m.status === "approved").length;
-  const toReview = list.filter((m) => m.status === "completed");
+  const certificates = list
+    .filter((m) => m.certificate_folio)
+    .sort(
+      (a, b) =>
+        (certificateOrder[a.status] ?? 9) - (certificateOrder[b.status] ?? 9),
+    );
   return (
     <li className="record">
       <div className="record-head">
@@ -166,45 +176,74 @@ async function OrganizationReview({ org, user }) {
         </StatusPill>
       </div>
 
-      <ul className="flex flex-wrap gap-group" aria-label={approved + " de 3 cursos aprobados"}>
-        {list.map((m) => {
+      <ul className="flex flex-wrap gap-group" aria-label={approved + " de 3 cursos aceptados"}>
+        {coursesInOrder.map((m) => {
           const state = courseState[m.status] ?? courseState.pending;
           return (
             <li key={m.id}>
               <StatusPill tone={state.tone}>
                 <Icon name={state.icon} size="sm" />
                 {courses[m.module_key][0]}
-                <span className="sr-only"> · {state.label}</span>
+                <span> · {state.label}</span>
               </StatusPill>
             </li>
           );
         })}
       </ul>
 
-      {toReview.length > 0 && (
-        <ul className="grid gap-group" role="list">
-          {toReview.map((m) => (
-            <li
-              key={m.id}
-              className="flex flex-wrap items-center justify-between gap-block rounded-xl bg-surface-low px-block py-group"
-            >
-              <div className="grid min-w-0 gap-tight">
-                <Text as="span" variant="title-sm">
-                  {courses[m.module_key][0]}
-                </Text>
-                {m.mock_deliverable && (
-                  <Text as="span" variant="body-md" tone="muted">
-                    {m.mock_deliverable}
+      {certificates.length > 0 && (
+        <CertificateScope>
+          {certificates.map((m) => {
+            const state = courseState[m.status] ?? courseState.pending;
+            return (
+              <li
+                key={m.id}
+                data-certificate-status={m.status}
+                className="grid items-center gap-block rounded-xl bg-surface-low px-block py-group sm:grid-cols-[minmax(0,1fr)_auto]"
+              >
+                <div className="grid min-w-0 gap-tight">
+                  <Text as="span" variant="title-sm">
+                    {courses[m.module_key][0]}
                   </Text>
-                )}
-              </div>
-              <ModuleApprove
-                courseName={courses[m.module_key][0]}
-                path={base + "/modules/" + m.module_key + "/approve"}
-              />
-            </li>
-          ))}
-        </ul>
+                  <Text as="span" variant="body-md" tone="muted">
+                    Folio {m.certificate_folio} · {state.label}
+                  </Text>
+                  {m.status === "rejected" && m.rejection_reason && (
+                    <Text as="span" variant="body-sm" tone="muted">
+                      {m.rejection_reason}
+                    </Text>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-group sm:justify-end">
+                  {m.status === "completed" && (
+                    <>
+                      <ModuleApprove
+                        courseName={courses[m.module_key][0]}
+                        path={base + "/modules/" + m.module_key + "/approve"}
+                      />
+                      <ModuleReject
+                        courseName={courses[m.module_key][0]}
+                        path={base + "/modules/" + m.module_key + "/reject"}
+                      />
+                    </>
+                  )}
+                  <CourseCertificate
+                    organization={org.name}
+                    courseName={courses[m.module_key][0]}
+                    folio={m.certificate_folio}
+                    issuedAt={
+                      m.certificate_issued_at
+                        ? new Date(m.certificate_issued_at).toISOString()
+                        : null
+                    }
+                    status={m.status}
+                    rejectionReason={m.rejection_reason}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </CertificateScope>
       )}
 
       {orgCampaigns.length > 0 && (
@@ -468,12 +507,26 @@ async function Review({ user, item, campaign }) {
 export default async function Admin({ user, page, id }) {
   if (page === "organizations") {
     if (id) return <AdminCampaignDetail user={user} id={id} />;
-    const list = await rows(
-      `SELECT o.id,o.name,o.credential_status,o.credential_tx_hash,u.stellar_address
-       FROM organizations o
-       JOIN users u ON u.id = o.user_id
-       ORDER BY o.name`,
-    );
+    const [list, progress, campaigns] = await Promise.all([
+      rows(
+        `SELECT o.id,o.name,o.credential_status,o.credential_tx_hash,u.stellar_address
+         FROM organizations o
+         JOIN users u ON u.id = o.user_id
+         ORDER BY o.name`,
+      ),
+      rows(`SELECT * FROM module_progress`),
+      rows(`SELECT * FROM project_balances ORDER BY title`),
+    ]);
+    const modulesByOrg = Map.groupBy(progress, (item) => item.org_id);
+    const campaignsByOrg = Map.groupBy(campaigns, (item) => item.org_id);
+    const pending = progress.filter((item) => item.status === "completed").length;
+    const ordered = [...list].sort((a, b) => {
+      const waiting = (org) =>
+        (modulesByOrg.get(org.id) ?? []).some((item) => item.status === "completed")
+          ? 0
+          : 1;
+      return waiting(a) - waiting(b) || a.name.localeCompare(b.name, "es");
+    });
     return (
       <div className="grid gap-card">
         {/* La fundación firma la emisión y revocación de credenciales con su propia wallet. */}
@@ -488,11 +541,38 @@ export default async function Admin({ user, page, id }) {
           </div>
         </section>
         {list.length ? (
-          <ul className="record-list" role="list">
-            {list.map((org) => (
-              <OrganizationReview key={org.id} org={org} user={user} />
-            ))}
-          </ul>
+          <OrgDirectory
+            pending={pending}
+            orgs={ordered.map((org) => {
+              const modules = modulesByOrg.get(org.id) ?? [];
+              return {
+                name: org.name,
+                pending: modules.some((item) => item.status === "completed"),
+                rejected: modules.some((item) => item.status === "rejected"),
+                credential: org.credential_status,
+              };
+            })}
+          >
+            {ordered.map((org) => {
+              const modules = modulesByOrg.get(org.id) ?? [];
+              return (
+                <OrgMatch
+                  key={org.id}
+                  name={org.name}
+                  pending={modules.some((item) => item.status === "completed")}
+                  rejected={modules.some((item) => item.status === "rejected")}
+                  credential={org.credential_status}
+                >
+                  <OrganizationReview
+                    org={org}
+                    user={user}
+                    list={modules}
+                    orgCampaigns={campaignsByOrg.get(org.id) ?? []}
+                  />
+                </OrgMatch>
+              );
+            })}
+          </OrgDirectory>
         ) : (
           <EmptyState>Sin organizaciones registradas.</EmptyState>
         )}

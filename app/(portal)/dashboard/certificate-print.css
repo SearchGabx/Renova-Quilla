@@ -1,0 +1,237 @@
+@media print {
+  html:has(dialog[open] .course-certificate),
+  body:has(dialog[open] .course-certificate),
+  dialog[open]:has(.course-certificate) {
+    background: #f8f7f3 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  dialog[open] .course-certificate {
+    display: block;
+    min-height: 0;
+    padding: 0;
+  }
+  dialog[open] .course-certificate > header,
+  dialog[open] .course-certificate-body,
+  dialog[open] .course-certificate-footer {
+    display: none !important;
+  }
+  dialog[open] .course-certificate-print {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100vh;
+    padding: 9mm;
+    overflow: hidden;
+    background: #f8f7f3;
+    color: #1a1a1a;
+    font-family: var(--font-sans);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .course-certificate-print-frame {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    padding: 15mm 17mm 9mm;
+    border: 0.6pt solid #a3a19c;
+    text-align: center;
+  }
+  .course-certificate-print-inner {
+    position: absolute;
+    inset: 2.6mm;
+    border: 0.5pt solid #c4c2bc;
+    pointer-events: none;
+  }
+  .course-certificate-print-corner {
+    position: absolute;
+    width: 9mm;
+    height: 9mm;
+    color: #8d8b86;
+  }
+  .course-certificate-print-corner.is-tl {
+    top: 4.2mm;
+    left: 4.2mm;
+  }
+  .course-certificate-print-corner.is-tr {
+    top: 4.2mm;
+    right: 4.2mm;
+    transform: scaleX(-1);
+  }
+  .course-certificate-print-corner.is-bl {
+    bottom: 4.2mm;
+    left: 4.2mm;
+    transform: scaleY(-1);
+  }
+  .course-certificate-print-corner.is-br {
+    right: 4.2mm;
+    bottom: 4.2mm;
+    transform: scale(-1);
+  }
+
+  .course-certificate-print-brand {
+    display: grid;
+    justify-items: center;
+    gap: 1.2mm;
+  }
+  .portal .course-certificate-print-mark {
+    width: 17mm;
+    margin-bottom: 1.5mm;
+    color: #111;
+  }
+  .course-certificate-print-name {
+    margin: 0;
+    font-size: 19pt;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+  }
+  .course-certificate-print-kicker {
+    margin: 0;
+    font-size: 9.5pt;
+    color: #333;
+  }
+
+  .course-certificate-print-title {
+    margin: 15mm 0 0;
+    font-family: var(--font-certificate-serif), Georgia, serif;
+    font-size: 34pt;
+    font-weight: 400;
+    line-height: 1.1;
+  }
+  .course-certificate-print-rule {
+    width: 46mm;
+    margin: 8mm 0 0;
+    border-top: 0.6pt solid #c4c2bc;
+  }
+
+  .course-certificate-print-hero {
+    display: grid;
+    justify-items: center;
+    gap: 2mm;
+    margin-top: 18mm;
+  }
+  .course-certificate-print-label {
+    margin: 0;
+    font-size: 8.5pt;
+    color: #333;
+  }
+  .course-certificate-print-folio {
+    margin: 0;
+    font-size: 26pt;
+    font-weight: 500;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .course-certificate-print-course {
+    margin: 0;
+    font-family: var(--font-certificate-serif), Georgia, serif;
+    font-size: 22pt;
+    line-height: 1.2;
+  }
+  .course-certificate-print-status {
+    display: inline-flex;
+    margin-top: 1mm;
+    padding: 0.8mm 2.4mm;
+    border: 0.5pt solid #b5b3ad;
+    border-radius: 1.2mm;
+    font-size: 8.5pt;
+    color: #333;
+  }
+
+  .course-certificate-print-facts {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 13mm 0 0;
+    padding: 5mm 0;
+    border-top: 0.5pt solid #c4c2bc;
+    border-bottom: 0.5pt solid #c4c2bc;
+  }
+  .course-certificate-print-facts dt {
+    font-size: 8.5pt;
+    color: #333;
+  }
+  .course-certificate-print-facts dd {
+    margin: 2.5mm 0 0;
+    font-size: 11pt;
+    font-weight: 500;
+  }
+  .course-certificate-print-reject {
+    margin: 4mm 0 0;
+    max-width: 150mm;
+    font-size: 9.5pt;
+  }
+
+  .course-certificate-print-signs {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 34mm 1fr 1fr;
+    align-items: end;
+    column-gap: 10mm;
+    margin-top: auto;
+  }
+  .course-certificate-print-seal {
+    position: relative;
+    width: 30mm;
+    height: 30mm;
+    margin-left: 4mm;
+    color: #2a2a2a;
+  }
+  .course-certificate-print-seal svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .course-certificate-print-seal text {
+    fill: currentColor;
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 1px;
+  }
+  .portal .course-certificate-print-seal-mark {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 11mm;
+    color: #2a2a2a;
+    transform: translate(-50%, -50%);
+  }
+  .course-certificate-print-sign {
+    justify-self: center;
+    width: 48mm;
+    padding-bottom: 3mm;
+  }
+  .course-certificate-print-sign p {
+    margin: 0;
+    font-size: 8.5pt;
+    line-height: 1.4;
+    color: #333;
+  }
+  .course-certificate-print-sign p.course-certificate-print-autograph {
+    margin-bottom: 2mm;
+    padding-bottom: 0.5mm;
+    border-bottom: 0.5pt solid #8d8b86;
+    font-family: var(--font-certificate-script), cursive;
+    font-size: 25pt;
+    line-height: 1.15;
+    color: #1a1a1a;
+  }
+  .course-certificate-print-sign + .course-certificate-print-sign p.course-certificate-print-autograph {
+    color: #1f2d5c;
+  }
+
+  .course-certificate-print-note {
+    width: 100%;
+    margin: 9mm 0 0;
+    padding: 4mm 12mm 0;
+    border-top: 0.5pt solid #c4c2bc;
+    font-size: 8.5pt;
+    line-height: 1.45;
+    color: #222;
+  }
+}

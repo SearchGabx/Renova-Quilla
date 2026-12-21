@@ -32,9 +32,19 @@ async function seed() {
     );
     const orgId = org.rows[0].id;
     await db.query(
-      `INSERT INTO module_progress (org_id,module_key,status,mock_deliverable,completed_at,reviewed_at)
-      SELECT $1, key,'approved','Ejemplo aprobado',now(),now()
-      FROM unnest(ARRAY['marketing','proyectos','contabilidad']) AS key`,
+      `INSERT INTO module_progress (
+         org_id,module_key,status,mock_deliverable,completed_at,reviewed_at,
+         certificate_folio,certificate_issued_at
+       )
+       SELECT $1, key, 'approved', 'Ejemplo aprobado', now(), now(),
+         'RNV-' || CASE key
+           WHEN 'marketing' THEN 'MKT'
+           WHEN 'proyectos' THEN 'PRY'
+           ELSE 'CON'
+         END || '-' || to_char(now(), 'YYYY') || '-' ||
+         lpad(nextval('course_certificate_seq')::text, 4, '0'),
+         now()
+       FROM unnest(ARRAY['marketing','proyectos','contabilidad']) AS key`,
       [orgId],
     );
     if (!offlineDemo) continue;

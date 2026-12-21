@@ -20,7 +20,7 @@ El alcance termina en Testnet. Mainnet, el cambio bancario real, el KYC automati
 | Visitante | `/`, `/projects`, `/projects/[campaignId]` | Ver cifras agregadas, explorar por categoría, consultar presupuesto, saldo, hitos y referencias públicas. Puede iniciar el acceso desde una campaña activa. |
 | Visitante | `/organizations`, `/organizations/[orgId]` | Ver organizaciones con credencial emitida, su estado y proyectos publicados. Un perfil revocado sigue visible. |
 | Visitante | `/login`, `/register` | Entrar con correo y contraseña o crear una cuenta `org` o `donor`. El acceso conserva la campaña elegida para el donante. |
-| Organización | `/dashboard/org/profile` | Ver el estado del RUT y de la Credencial RENOVA, vincular la wallet y enviar los tres entregables de la academia (`/dashboard/org/academy` redirige aquí). |
+| Organización | `/dashboard/org/profile`, `/dashboard/org/academy` | Ver el estado del RUT y de la Credencial RENOVA, vincular la wallet y marcar cada curso como terminado para recibir su certificado. |
 | Organización | `/dashboard/org/projects`, `/dashboard/org/projects/[campaignId]` | Crear una campaña con credencial activa y gestionar sus hitos, evidencias, XML y disputas. |
 | Donante | `/projects/[campaignId]?aportar=1` | Abrir el modal de aporte, elegir monto y canal. En Testnet, vincular la wallet, firmar con Varial y confirmar (`/dashboard/donor/donate/[campaignId]` redirige aquí). |
 | Donante | `/dashboard/donor/donations`, `/dashboard/donor/donations/[receiptId]`, `/dashboard/donor/impact` | Consultar el historial, imprimir el comprobante, copiar hashes, abrir el certificado cuando está validado y seguir los hitos de sus proyectos apoyados. |
@@ -34,8 +34,8 @@ Las rutas `/dashboard/[role]` redirigen a la primera sección del rol correspond
 ### Academia y Credencial RENOVA
 
 - El registro de una organización crea su perfil y tres módulos `pending`. Las claves son `marketing` (Marketing digital), `proyectos` (Formulación de proyectos) y `contabilidad` (Contabilidad).
-- El titular envía `mock_deliverable` y el módulo pasa a `completed`. La fundación aprueba y lo lleva a `approved`. Cada transición válida se registra en auditoría dentro de la misma transacción.
-- La credencial pasa de `None` o `Revoked` a `Active` con los tres cursos aprobados. Revocarla bloquea campañas nuevas y conserva el historial.
+- El titular marca un curso como terminado. Renova genera un certificado con folio único, el módulo pasa a `completed` y el certificado queda en revisión. La fundación acepta y lo lleva a `approved`, o rechaza y lo deja en `rejected`. Un rechazo permite terminar el curso otra vez y emitir un folio nuevo. Cada transición válida se registra en auditoría dentro de la misma transacción.
+- La credencial pasa de `None` o `Revoked` a `Active` con los tres certificados aceptados. La emisión sigue siendo una acción aparte. Revocarla bloquea campañas nuevas y conserva el historial.
 - En Testnet, la fundación firma la emisión o revocación en `renova_badge`. La API consulta `has_active_badge` y reconcilia el estado local. Antes de crear un escrow se exige una credencial local activa y se vuelve a verificar en Soroban. Una credencial inactiva o una consulta fallida detiene la creación.
 
 [Servicios de organizaciones](../lib/server/projects.js) · [Integración de credenciales](../lib/server/stellar/badge.js) · [Contrato Soroban](../contracts/renova_badge/src/lib.rs)
@@ -108,14 +108,14 @@ Los montos on-chain usan un activo de prueba configurable, por defecto USDC Test
 
 | Entidades | Qué guardan |
 | --- | --- |
-| `users`, `organizations`, `module_progress` | Cuenta, rol, wallet pública única, perfil, credencial y avance único por módulo. |
+| `users`, `organizations`, `module_progress` | Cuenta, rol, wallet pública única, perfil, credencial, avance único por módulo y folio del certificado. |
 | `campaigns`, `milestones`, `project_balances` | Plan, estados, identificadores de escrow, hashes de transacción y saldos calculados. |
 | `evidence_files`, `invoice_xml` | Versiones cifradas de soportes, huellas y estado de revisión. |
 | `donation_receipts` | Titular, campaña, canal, importe, estado, hashes, identidad fiscal cifrada y validación. |
 | `wallet_challenges`, `stellar_intents` | Retos de vinculación de un solo uso e intenciones para firma y conciliación. |
 | `audit_log`, `auth_rate_limits`, `schema_migrations` | Eventos internos, contadores de acceso y registro de migraciones por checksum. |
 
-Las migraciones `001` a `007` cubren esquema inicial, límites de autenticación, wallet e intenciones, credencial e historial de escrows, integridad de soportes, conciliación de hitos y validación fiscal. El instalador serializa las ejecuciones simultáneas con un bloqueo PostgreSQL.
+Las migraciones `001` a `009` cubren esquema inicial, límites de autenticación, wallet e intenciones, credencial e historial de escrows, integridad de soportes, conciliación de hitos, validación fiscal, saldos de escrow confirmados y certificados de curso. El instalador serializa las ejecuciones simultáneas con un bloqueo PostgreSQL.
 
 - La cookie `renova` contiene un JWT de ocho horas. Usa `HttpOnly`, `SameSite=Lax` y `Secure` en producción. El servidor contrasta el usuario y rol del token con PostgreSQL. Las contraseñas se guardan con bcrypt.
 - El acceso admite cinco intentos por correo y 60 por origen cada 15 minutos. El registro admite 30 por origen en esa ventana. `AUTH_TRUSTED_IP_HEADER` permite distinguir orígenes detrás de un proxy que controle dicho encabezado.
@@ -140,9 +140,10 @@ Todas las rutas de la tabla tienen prefijo `/api/v1`. Los identificadores con su
 | POST | `/auth/logout` | Público | Borra la cookie. |
 | GET | `/me` | Sesión | Perfil, rol, wallet y datos de organización cuando aplica. |
 | POST, PATCH | `/me/wallet` | Sesión | Crear reto, confirmar firma XDR o SEP-53, o cancelar. `PATCH` admite vinculación directa en demo. |
-| GET | `/orgs/:orgId/modules` | Titular o admin | Estado y entregables de los tres módulos. |
-| POST | `/orgs/:orgId/modules/:moduleKey/complete` | Titular | Envía `mock_deliverable`. |
-| PATCH | `/admin/orgs/:orgId/modules/:moduleKey/approve` | Admin | Aprueba un módulo entregado. |
+| GET | `/orgs/:orgId/modules` | Titular o admin | Estado, folio y fechas de los tres certificados. |
+| POST | `/orgs/:orgId/modules/:moduleKey/complete` | Titular | Marca el curso terminado y genera el certificado. |
+| PATCH | `/admin/orgs/:orgId/modules/:moduleKey/approve` | Admin | Acepta un certificado en revisión. |
+| PATCH | `/admin/orgs/:orgId/modules/:moduleKey/reject` | Admin | Rechaza un certificado en revisión. Admite `reason` opcional. |
 | GET | `/orgs/:orgId/credential` | Público | Estado local y verificación Soroban cuando está configurada. |
 | POST | `/admin/orgs/:orgId/credential/grant` | Admin | Emite la credencial o prepara y concilia la firma. |
 | POST | `/admin/orgs/:orgId/credential/revoke` | Admin | Revoca la credencial o prepara y concilia la firma. |

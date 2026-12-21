@@ -11,7 +11,8 @@ import {
 import { reviewQueue } from "@/lib/server/milestones";
 import { cop } from "@/lib/navigation";
 import { ProjectList, statusName } from "../shared";
-import { AcademyDelivery, WalletPanel } from "./credentials";
+import { AcademyComplete, WalletPanel } from "./credentials";
+import CourseCertificate from "./course-certificate";
 import { DeployEscrowAction, DisputeAction, MilestoneSupport } from "./campaigns";
 import { CampaignForm } from "./campaign-wizard";
 import { Figures, TxLink } from "../cards";
@@ -19,15 +20,15 @@ import { Figures, TxLink } from "../cards";
 export const courses = {
   marketing: [
     "Marketing digital",
-    "Resume tu iniciativa y el público al que quieres llegar.",
+    "Marca el curso como terminado para recibir el certificado.",
   ],
   proyectos: [
     "Formulación de proyectos",
-    "Define la meta, el presupuesto y los hitos de tu proyecto.",
+    "Marca el curso como terminado para recibir el certificado.",
   ],
   contabilidad: [
     "Contabilidad",
-    "Enumera los gastos previstos y los soportes de cada compra.",
+    "Marca el curso como terminado para recibir el certificado.",
   ],
 };
 
@@ -51,9 +52,10 @@ function StatusPill({ children, tone }) {
 const milestoneTone = { Released: "good", Approved: "good", Rejected: "bad" };
 
 const courseStatus = {
-  completed: "Entregado · pendiente de aprobación",
-  approved: "Aprobado",
+  completed: "Certificado · en revisión",
+  approved: "Aceptado",
   pending: "Pendiente",
+  rejected: "Rechazado",
 };
 
 export default async function Organization({ user, page, id }) {
@@ -114,34 +116,59 @@ export default async function Organization({ user, page, id }) {
         <section className="profile-column grid gap-card" aria-labelledby="perfil-academia">
           <header className="section-heading">
             <h3 id="perfil-academia" className="type-title-lg">
-              Academia · {approved} de 3 aprobados
+              Academia · {approved} de 3 aceptados
             </h3>
           </header>
           <ol className="record-list" role="list">
             {Object.entries(courses).map(([key, [name, task]]) => {
               const item = list.find((m) => m.module_key === key);
+              const issuedAt = item.certificate_issued_at
+                ? new Date(item.certificate_issued_at).toISOString()
+                : null;
               return (
                 <li key={key} className="record">
                   <div className="record-head">
                     <div className="record-title">
                       <h4 className="type-title-md">{name}</h4>
                       <Text variant="body-md" tone="muted">
-                        {task}
+                        {item.status === "rejected" && item.rejection_reason
+                          ? "Rechazado · " + item.rejection_reason
+                          : task}
                       </Text>
+                      {item.certificate_folio && (
+                        <Text variant="body-sm" tone="muted">
+                          Folio {item.certificate_folio}
+                        </Text>
+                      )}
                     </div>
-                    <StatusPill tone={item.status === "approved" ? "good" : undefined}>
+                    <StatusPill
+                      tone={
+                        item.status === "approved"
+                          ? "good"
+                          : item.status === "rejected"
+                            ? "bad"
+                            : undefined
+                      }
+                    >
                       {courseStatus[item.status]}
                     </StatusPill>
                   </div>
-                  {item.status === "pending" && (
-                    <AcademyDelivery
+                  {(item.status === "pending" || item.status === "rejected") && (
+                    <AcademyComplete
+                      courseName={name}
+                      rejected={item.status === "rejected"}
                       path={"/orgs/" + orgId + "/modules/" + key + "/complete"}
                     />
                   )}
-                  {item.status === "completed" && item.mock_deliverable && (
-                    <Text variant="body-sm" tone="muted">
-                      {item.mock_deliverable}
-                    </Text>
+                  {item.certificate_folio && (
+                    <CourseCertificate
+                      organization={user.name}
+                      courseName={name}
+                      folio={item.certificate_folio}
+                      issuedAt={issuedAt}
+                      status={item.status}
+                      rejectionReason={item.rejection_reason}
+                    />
                   )}
                 </li>
               );

@@ -19,6 +19,7 @@ assert.ok(
 
 const password = "Renova-modulo-" + randomUUID();
 const suffix = randomUUID();
+const folioPattern = /^RNV-(MKT|PRY|CON)-\d{4}-\d{4}$/;
 
 async function call(path, { method = "GET", body, cookie } = {}) {
   const headers = new Headers();
@@ -74,7 +75,7 @@ const admin = await request("/auth/login", {
   body: { email: "admin@renova.test", password: process.env.DEMO_PASSWORD },
 });
 
-test("tres claves únicas, entregable obligatorio y transiciones", async () => {
+test("un curso un certificado, revisión y transiciones", async () => {
   const org = await request("/auth/register", {
     method: "POST",
     body: newAccount("org", "cursos"),
@@ -83,6 +84,8 @@ test("tres claves únicas, entregable obligatorio y transiciones", async () => {
   const modules = "/orgs/" + profile.org_id + "/modules";
   const approve = (key) =>
     "/admin/orgs/" + profile.org_id + "/modules/" + key + "/approve";
+  const reject = (key) =>
+    "/admin/orgs/" + profile.org_id + "/modules/" + key + "/reject";
 
   const { data: list } = await request(modules, { cookie: org.cookie });
   assert.deepEqual(
@@ -90,6 +93,7 @@ test("tres claves únicas, entregable obligatorio y transiciones", async () => {
     ["contabilidad", "marketing", "proyectos"],
   );
   assert.ok(list.every((item) => item.status === "pending"));
+  assert.ok(list.every((item) => item.certificate_folio == null));
 
   // Clave fuera del catálogo de tres cursos.
   await error(
@@ -97,67 +101,82 @@ test("tres claves únicas, entregable obligatorio y transiciones", async () => {
     {
       method: "POST",
       cookie: org.cookie,
-      body: { mock_deliverable: "Contenido de prueba" },
       expected: 400,
     },
     "INVALID_INPUT",
   );
 
-  // Entregable obligatorio: ausente y demasiado corto.
-  await error(
-    modules + "/marketing/complete",
-    { method: "POST", cookie: org.cookie, body: {}, expected: 400 },
-    "INVALID_INPUT",
-  );
-  await error(
-    modules + "/marketing/complete",
-    {
-      method: "POST",
-      cookie: org.cookie,
-      body: { mock_deliverable: "ab" },
-      expected: 400,
-    },
-    "INVALID_INPUT",
-  );
-
-  // La organización no aprueba: la ruta de revisión es de administración.
+  // La organización no revisa: las rutas de revisión son de administración.
   await error(
     approve("marketing"),
     { method: "PATCH", cookie: org.cookie, expected: 403 },
     "FORBIDDEN",
   );
+  await error(
+    reject("marketing"),
+    { method: "PATCH", cookie: org.cookie, expected: 403 },
+    "FORBIDDEN",
+  );
 
-  // Completar una entrega y verificar el reenvío.
-  const pii = "Contacto: María Pérez 3001234567";
   const done = await request(modules + "/marketing/complete", {
     method: "POST",
     cookie: org.cookie,
-    body: { mock_deliverable: "Plan de marketing. " + pii },
   });
   assert.equal(done.data.status, "completed");
+  assert.match(done.data.certificate_folio, folioPattern);
+  assert.ok(done.data.certificate_issued_at);
   await error(
     modules + "/marketing/complete",
     {
       method: "POST",
       cookie: org.cookie,
-      body: { mock_deliverable: "Segunda entrega" },
       expected: 409,
     },
     "CONFLICT",
   );
 
-  // No se puede aprobar un curso pendiente.
+  // No se puede revisar un curso pendiente.
   await error(
     approve("proyectos"),
     { method: "PATCH", cookie: admin.cookie, expected: 409 },
     "CONFLICT",
   );
+  await error(
+    reject("proyectos"),
+    { method: "PATCH", cookie: admin.cookie, expected: 409 },
+    "CONFLICT",
+  );
+
+  const rejected = await request(reject("marketing"), {
+    method: "PATCH",
+    cookie: admin.cookie,
+    body: { reason: "Falta confirmar el cierre del curso." },
+  });
+  assert.equal(rejected.data.status, "rejected");
+  assert.equal(
+    rejected.data.rejection_reason,
+    "Falta confirmar el cierre del curso.",
+  );
+  assert.equal(rejected.data.certificate_folio, done.data.certificate_folio);
+
+  const resubmitted = await request(modules + "/marketing/complete", {
+    method: "POST",
+    cookie: org.cookie,
+  });
+  assert.equal(resubmitted.data.status, "completed");
+  assert.match(resubmitted.data.certificate_folio, folioPattern);
+  assert.notEqual(
+    resubmitted.data.certificate_folio,
+    done.data.certificate_folio,
+  );
+  assert.equal(resubmitted.data.rejection_reason, null);
 
   const approved = await request(approve("marketing"), {
     method: "PATCH",
     cookie: admin.cookie,
   });
   assert.equal(approved.data.status, "approved");
+  assert.equal(approved.data.certificate_folio, resubmitted.data.certificate_folio);
 
   // El reenvío de la aprobación falla.
   await error(
@@ -176,20 +195,20 @@ test("tres claves únicas, entregable obligatorio y transiciones", async () => {
       entry.entity_id === done.data.id &&
       entry.action === "completed",
   );
-  assert.equal(completed.length, 1);
-  const [entry] = completed;
+  assert.equal(completed.length, 2);
+  const [entry] = completed.filter(
+    (item) => item.metadata_json.certificate_folio === done.data.certificate_folio,
+  );
   assert.equal(entry.actor_role, "org");
   assert.equal(entry.metadata_json.module, "marketing");
-  assert.equal(entry.metadata_json.note, "Entrega completada");
+  assert.equal(entry.metadata_json.note, "Curso terminado y certificado generado");
   assert.ok(entry.actor_id && entry.created_at);
-  assert.ok(!JSON.stringify(entry).includes("María Pérez"));
-  assert.ok(!JSON.stringify(entry).includes("3001234567"));
+  assert.ok(!JSON.stringify(entry).includes(profile.email));
 
   // Aprobación concurrente: una sola progresa y deja una sola traza.
   const cont = await request(modules + "/contabilidad/complete", {
     method: "POST",
     cookie: org.cookie,
-    body: { mock_deliverable: "Estado de resultados simulado" },
   });
   assert.equal(cont.data.status, "completed");
   const [a, b] = await Promise.all([
@@ -214,7 +233,7 @@ test("tres claves únicas, entregable obligatorio y transiciones", async () => {
   );
 });
 
-test("otra organización no lee entregas y la emisión se bloquea con 2 de 3", async () => {
+test("otra organización no lee certificados y la emisión se bloquea con 2 de 3", async () => {
   const [orgA, orgB] = await Promise.all([
     request("/auth/register", {
       method: "POST",
@@ -233,14 +252,13 @@ test("otra organización no lee entregas y la emisión se bloquea con 2 de 3", a
     "/admin/orgs/" + profileA.data.org_id + "/modules/" + key + "/approve";
   const grant = "/admin/orgs/" + profileA.data.org_id + "/credential/grant";
 
-  // La organización intrusa no lee las entregas de la titular.
+  // La organización intrusa no lee los certificados de la titular.
   await error(modules, { cookie: orgB.cookie, expected: 404 }, "NOT_FOUND");
 
   for (const key of ["marketing", "proyectos"]) {
     await request(modules + "/" + key + "/complete", {
       method: "POST",
       cookie: orgA.cookie,
-      body: { mock_deliverable: "Entrega de " + key },
     });
     await request(approve(key), { method: "PATCH", cookie: admin.cookie });
   }
@@ -255,7 +273,6 @@ test("otra organización no lee entregas y la emisión se bloquea con 2 de 3", a
   await request(modules + "/contabilidad/complete", {
     method: "POST",
     cookie: orgA.cookie,
-    body: { mock_deliverable: "Entrega de contabilidad" },
   });
   await request(approve("contabilidad"), {
     method: "PATCH",

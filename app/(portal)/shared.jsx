@@ -22,7 +22,7 @@ const statuses = {
   None: "Sin emitir",
   Revoked: "Revocada",
   pending: "Pendiente",
-  completed: "Entregado",
+  completed: "En revisión",
   approved: "Aprobado",
   Submitted: "En revisión",
   Pending: "Pendiente",

@@ -40,7 +40,7 @@ Abre [Renova](http://localhost:3000). `npm run db:seed` aplica las migraciones y
 | donor@renova.test | Elegir un proyecto, simular un aporte y abrir el comprobante |
 | admin@renova.test | Revisar cursos, emitir y revocar credenciales, trasladar aportes y liberar hitos |
 
-Las tres cuentas usan la contraseña configurada al sembrar. Para probar la academia desde cero registra una organización nueva. En otra sesión entra como administrador y aprueba sus tres entregas antes de emitir la credencial.
+Las tres cuentas usan la contraseña configurada al sembrar. Para probar la academia desde cero registra una organización nueva, marca cada curso como terminado y, en otra sesión como administrador, acepta los tres certificados antes de emitir la credencial.
 
 ## Qué permite comprobar la demo
 
