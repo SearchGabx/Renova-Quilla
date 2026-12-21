@@ -29,7 +29,7 @@ const certificateDate = new Intl.DateTimeFormat("es-CO", {
 });
 
 const disclaimer =
-  "Renova emitió este certificado porque la organización marcó el curso como terminado. La fundación revisa cada certificado. La Credencial RENOVA se emite por separado cuando los tres cursos están aceptados.";
+  "Renova emitió y aceptó este certificado al completarse el curso en la Academia. La Credencial RENOVA se emite por separado cuando los tres cursos están aceptados.";
 
 function PrintCorner({ className }) {
   return (

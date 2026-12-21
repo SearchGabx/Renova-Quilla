@@ -133,10 +133,6 @@ before(async () => {
       cookie: ctx.org,
       body: {},
     });
-    await request(`/admin/orgs/${ctx.orgId}/modules/${key}/approve`, {
-      method: "PATCH",
-      cookie: ctx.admin.cookie,
-    });
   }
   await request(`/admin/orgs/${ctx.orgId}/credential/grant`, {
     method: "POST",

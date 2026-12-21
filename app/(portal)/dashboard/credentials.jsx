@@ -79,7 +79,7 @@ export function AcademyComplete({ path, courseName, rejected = false }) {
     run(async () => {
       await api(path, "POST", {});
       setOpen(false);
-      toast.success("Certificado generado. Queda pendiente de revisión.");
+      toast.success("Curso " + courseName + " aceptado.");
       router.refresh();
     });
 
@@ -98,9 +98,9 @@ export function AcademyComplete({ path, courseName, rejected = false }) {
         open={open}
         triggerRef={triggerRef}
         title={"¿Terminar " + courseName + "?"}
-        body="Renova generará el certificado de este curso y lo enviará a revisión. Terminado no significa aceptado."
-        confirmLabel="Generar certificado"
-        pendingLabel="Generando…"
+        body="Al aceptar, el curso quedará terminado y aceptado con su certificado."
+        confirmLabel="Aceptar"
+        pendingLabel="Aceptando…"
         loading={loading}
         error={error}
         onClose={() => setOpen(false)}

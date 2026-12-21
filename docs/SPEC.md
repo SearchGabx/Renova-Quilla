@@ -34,7 +34,7 @@ Las rutas `/dashboard/[role]` redirigen a la primera sección del rol correspond
 ### Academia y Credencial RENOVA
 
 - El registro de una organización crea su perfil y tres módulos `pending`. Las claves son `marketing` (Marketing digital), `proyectos` (Formulación de proyectos) y `contabilidad` (Contabilidad).
-- El titular marca un curso como terminado. Renova genera un certificado con folio único, el módulo pasa a `completed` y el certificado queda en revisión. La fundación acepta y lo lleva a `approved`, o rechaza y lo deja en `rejected`. Un rechazo permite terminar el curso otra vez y emitir un folio nuevo. Cada transición válida se registra en auditoría dentro de la misma transacción.
+- El titular marca un curso como terminado y confirma en el diálogo. Renova genera un certificado con folio único y el módulo pasa directamente a `approved` (`Aceptado`). Cada transición válida se registra en auditoría dentro de la misma transacción.
 - La credencial pasa de `None` o `Revoked` a `Active` con los tres certificados aceptados. La emisión sigue siendo una acción aparte. Revocarla bloquea campañas nuevas y conserva el historial.
 - En Testnet, la fundación firma la emisión o revocación en `renova_badge`. La API consulta `has_active_badge` y reconcilia el estado local. Antes de crear un escrow se exige una credencial local activa y se vuelve a verificar en Soroban. Una credencial inactiva o una consulta fallida detiene la creación.
 

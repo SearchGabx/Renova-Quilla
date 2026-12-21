@@ -133,7 +133,9 @@ export default async function Organization({ user, page, id }) {
                       <Text variant="body-md" tone="muted">
                         {item.status === "rejected" && item.rejection_reason
                           ? "Rechazado · " + item.rejection_reason
-                          : task}
+                          : item.status === "approved"
+                            ? "Curso terminado y certificado aceptado."
+                            : task}
                       </Text>
                       {item.certificate_folio && (
                         <Text variant="body-sm" tone="muted">
@@ -153,7 +155,7 @@ export default async function Organization({ user, page, id }) {
                       {courseStatus[item.status]}
                     </StatusPill>
                   </div>
-                  {(item.status === "pending" || item.status === "rejected") && (
+                  {item.status !== "approved" && (
                     <AcademyComplete
                       courseName={name}
                       rejected={item.status === "rejected"}

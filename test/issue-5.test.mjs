@@ -75,7 +75,7 @@ const admin = await request("/auth/login", {
   body: { email: "admin@renova.test", password: process.env.DEMO_PASSWORD },
 });
 
-test("un curso un certificado, revisión y transiciones", async () => {
+test("un curso un certificado, aceptación directa y transiciones", async () => {
   const org = await request("/auth/register", {
     method: "POST",
     body: newAccount("org", "cursos"),
@@ -106,7 +106,7 @@ test("un curso un certificado, revisión y transiciones", async () => {
     "INVALID_INPUT",
   );
 
-  // La organización no revisa: las rutas de revisión son de administración.
+  // La organización no accede a las rutas de administración.
   await error(
     approve("marketing"),
     { method: "PATCH", cookie: org.cookie, expected: 403 },
@@ -122,9 +122,12 @@ test("un curso un certificado, revisión y transiciones", async () => {
     method: "POST",
     cookie: org.cookie,
   });
-  assert.equal(done.data.status, "completed");
+  assert.equal(done.data.status, "approved");
   assert.match(done.data.certificate_folio, folioPattern);
   assert.ok(done.data.certificate_issued_at);
+  assert.ok(done.data.reviewed_at);
+
+  // El reenvío sobre un curso ya aceptado falla con conflicto.
   await error(
     modules + "/marketing/complete",
     {
@@ -135,7 +138,7 @@ test("un curso un certificado, revisión y transiciones", async () => {
     "CONFLICT",
   );
 
-  // No se puede revisar un curso pendiente.
+  // No se puede revisar un curso pendiente ni uno ya aceptado.
   await error(
     approve("proyectos"),
     { method: "PATCH", cookie: admin.cookie, expected: 409 },
@@ -146,39 +149,6 @@ test("un curso un certificado, revisión y transiciones", async () => {
     { method: "PATCH", cookie: admin.cookie, expected: 409 },
     "CONFLICT",
   );
-
-  const rejected = await request(reject("marketing"), {
-    method: "PATCH",
-    cookie: admin.cookie,
-    body: { reason: "Falta confirmar el cierre del curso." },
-  });
-  assert.equal(rejected.data.status, "rejected");
-  assert.equal(
-    rejected.data.rejection_reason,
-    "Falta confirmar el cierre del curso.",
-  );
-  assert.equal(rejected.data.certificate_folio, done.data.certificate_folio);
-
-  const resubmitted = await request(modules + "/marketing/complete", {
-    method: "POST",
-    cookie: org.cookie,
-  });
-  assert.equal(resubmitted.data.status, "completed");
-  assert.match(resubmitted.data.certificate_folio, folioPattern);
-  assert.notEqual(
-    resubmitted.data.certificate_folio,
-    done.data.certificate_folio,
-  );
-  assert.equal(resubmitted.data.rejection_reason, null);
-
-  const approved = await request(approve("marketing"), {
-    method: "PATCH",
-    cookie: admin.cookie,
-  });
-  assert.equal(approved.data.status, "approved");
-  assert.equal(approved.data.certificate_folio, resubmitted.data.certificate_folio);
-
-  // El reenvío de la aprobación falla.
   await error(
     approve("marketing"),
     { method: "PATCH", cookie: admin.cookie, expected: 409 },
@@ -189,36 +159,33 @@ test("un curso un certificado, revisión y transiciones", async () => {
   const { data: logs } = await request("/admin/audit-logs", {
     cookie: admin.cookie,
   });
-  const completed = logs.filter(
+  const approvedLogs = logs.filter(
     (entry) =>
       entry.entity_type === "module" &&
       entry.entity_id === done.data.id &&
-      entry.action === "completed",
+      entry.action === "approved",
   );
-  assert.equal(completed.length, 2);
-  const [entry] = completed.filter(
-    (item) => item.metadata_json.certificate_folio === done.data.certificate_folio,
-  );
+  assert.equal(approvedLogs.length, 1);
+  const [entry] = approvedLogs;
   assert.equal(entry.actor_role, "org");
   assert.equal(entry.metadata_json.module, "marketing");
-  assert.equal(entry.metadata_json.note, "Curso terminado y certificado generado");
+  assert.equal(entry.metadata_json.note, "Curso terminado y aceptado");
+  assert.equal(entry.metadata_json.certificate_folio, done.data.certificate_folio);
   assert.ok(entry.actor_id && entry.created_at);
   assert.ok(!JSON.stringify(entry).includes(profile.email));
 
-  // Aprobación concurrente: una sola progresa y deja una sola traza.
-  const cont = await request(modules + "/contabilidad/complete", {
-    method: "POST",
-    cookie: org.cookie,
-  });
-  assert.equal(cont.data.status, "completed");
+  // Confirmación concurrente: una sola progresa y deja una sola traza.
   const [a, b] = await Promise.all([
-    call(approve("contabilidad"), { method: "PATCH", cookie: admin.cookie }),
-    call(approve("contabilidad"), { method: "PATCH", cookie: admin.cookie }),
+    call(modules + "/contabilidad/complete", { method: "POST", cookie: org.cookie }),
+    call(modules + "/contabilidad/complete", { method: "POST", cookie: org.cookie }),
   ]);
   assert.deepEqual(
     [a.response.status, b.response.status].sort(),
     [200, 409],
   );
+  const cont = a.response.status === 200 ? a : b;
+  assert.equal(cont.data.status, "approved");
+  assert.match(cont.data.certificate_folio, folioPattern);
   const { data: after } = await request("/admin/audit-logs", {
     cookie: admin.cookie,
   });
@@ -248,8 +215,6 @@ test("otra organización no lee certificados y la emisión se bloquea con 2 de 3
     [orgA, orgB].map(({ cookie }) => request("/me", { cookie })),
   );
   const modules = "/orgs/" + profileA.data.org_id + "/modules";
-  const approve = (key) =>
-    "/admin/orgs/" + profileA.data.org_id + "/modules/" + key + "/approve";
   const grant = "/admin/orgs/" + profileA.data.org_id + "/credential/grant";
 
   // La organización intrusa no lee los certificados de la titular.
@@ -260,7 +225,6 @@ test("otra organización no lee certificados y la emisión se bloquea con 2 de 3
       method: "POST",
       cookie: orgA.cookie,
     });
-    await request(approve(key), { method: "PATCH", cookie: admin.cookie });
   }
 
   // La emisión se bloquea con solo 2 de 3 cursos aprobados.
@@ -273,10 +237,6 @@ test("otra organización no lee certificados y la emisión se bloquea con 2 de 3
   await request(modules + "/contabilidad/complete", {
     method: "POST",
     cookie: orgA.cookie,
-  });
-  await request(approve("contabilidad"), {
-    method: "PATCH",
-    cookie: admin.cookie,
   });
 
   const granted = await request(grant, { method: "POST", cookie: admin.cookie });
