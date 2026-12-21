@@ -154,9 +154,9 @@ export function MilestoneDecision({
 
   const approve = () =>
     run(async () => {
-      await settleSigned(approvePath, {});
+      const result = await settleSigned(approvePath, {}, { stopBeforeRelease: !releaseOnly });
       setApproveOpen(false);
-      toast.success(releaseOnly ? "Fondos del hito liberados." : "Hito aprobado y liberado.");
+      toast.success(result.status === "Released" ? "Fondos del hito liberados." : "Hito aprobado. La liberación queda pendiente.");
       router.refresh();
     });
 
@@ -172,7 +172,7 @@ export function MilestoneDecision({
       router.refresh();
     });
 
-  const actionLabel = releaseOnly ? "Liberar fondos" : "Aprobar y liberar";
+  const actionLabel = releaseOnly ? "Liberar fondos" : "Aprobar hito";
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-group border-t border-border pt-block">
@@ -209,11 +209,11 @@ export function MilestoneDecision({
       <ConfirmModal
         open={approveOpen}
         triggerRef={approveRef}
-        title={releaseOnly ? "¿Liberar fondos de este hito?" : "¿Aprobar y liberar este hito?"}
+        title={releaseOnly ? "¿Liberar fondos de este hito?" : "¿Aprobar este hito?"}
         body={
           releaseOnly
             ? "Se enviará el pago de este hito desde el escrow hacia la organización."
-            : "Se aprobará la entrega y se liberará el monto del hito desde el escrow hacia la organización."
+            : "Se aprobará la entrega. La liberación se confirma en un paso independiente."
         }
         confirmLabel={actionLabel}
         pendingLabel="Liberando…"
